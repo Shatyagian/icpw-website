@@ -1,21 +1,28 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Shield, User, Lock, LogIn, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { Shield, User, Lock, LogIn, AlertCircle, Eye, EyeOff, Info } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function Login() {
-  const [username, setUsername] = useState('admin')
-  const [password, setPassword] = useState('icpw2026')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
-  const { login, error, user } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const { login, error, setError, user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const from = location.state?.from?.pathname || '/admin'
+  const notice = location.state?.message || ''
 
-  useEffect(() => { if (user) navigate('/admin', { replace: true }) }, [user, navigate])
+  useEffect(() => { if (user) navigate(from, { replace: true }) }, [user, from, navigate])
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    if (login(username, password)) navigate('/admin')
+    setBusy(true)
+    const ok = await login(username, password)
+    setBusy(false)
+    if (ok) navigate(from, { replace: true })
   }
 
   return (
@@ -25,21 +32,26 @@ export default function Login() {
         <div className="login-head">
           <span className="feature-icon"><Shield /></span>
           <h1>Login Admin ICPW</h1>
-          <p>Masuk ke dashboard untuk mengelola berita & pesan masyarakat.</p>
+          <p>Masuk untuk menambah, mengedit, dan mengelola berita.</p>
         </div>
+        {notice && <p className="alert info"><Info size={16} /> {notice}</p>}
         {error && <p className="alert error"><AlertCircle size={16} /> {error}</p>}
         <form onSubmit={submit} className="login-form">
           <label>Username
-            <span className="input-icon"><User size={17} /><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required /></span>
+            <span className="input-icon"><User size={17} /><input value={username} onChange={(e) => { setUsername(e.target.value); setError('') }} autoComplete="username" required autoFocus /></span>
           </label>
           <label>Password
-            <span className="input-icon"><Lock size={17} /><input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            <span className="input-icon"><Lock size={17} /><input type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="current-password" required />
               <button type="button" className="eye-btn" onClick={() => setShow(!show)} aria-label="Tampilkan sandi">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
             </span>
           </label>
-          <button className="btn btn-red btn-block" type="submit"><LogIn size={18} /> Masuk Dashboard</button>
+          <button className="btn btn-red btn-block" type="submit" disabled={busy}><LogIn size={18} /> {busy ? 'Memproses…' : 'Masuk Dashboard'}</button>
         </form>
-        <p className="demo-note">Akun demo — Username: <code>admin</code> · Password: <code>icpw2026</code><br />Mode demo client-side (localStorage), bukan untuk produksi.</p>
+        <p className="demo-note">
+          Akun awal demo: <code>admin</code> / <code>icpw2026</code> — segera buat akun Anda sendiri, lalu ganti/hapus akun demo di menu Kelola Admin.<br />
+          Data akun disimpan di server (ter-hash), bukan di browser.
+        </p>
+        <p className="auth-switch">Belum punya akun admin? <Link to="/register">Buat akun admin</Link></p>
       </div>
     </section>
   )

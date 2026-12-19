@@ -4,7 +4,7 @@ import { useNews } from '../context/NewsContext.jsx'
 import NewsCard from '../components/NewsCard.jsx'
 
 export default function Home() {
-  const { news } = useNews()
+  const { news, loading } = useNews()
   const published = news.filter((n) => n.status === 'published')
   const featured = published.filter((n) => n.featured)
   const latest = [...published].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3)
@@ -99,7 +99,9 @@ export default function Home() {
             </div>
             <Link to="/berita" className="btn btn-navy btn-sm">Semua Berita <ArrowRight size={16} /></Link>
           </div>
-          {latest.length ? (
+          {loading ? (
+            <p className="empty-note">Memuat berita dari server…</p>
+          ) : latest.length ? (
             <div className="grid-3">{latest.map((n) => <NewsCard key={n.id} item={n} />)}</div>
           ) : (
             <p className="empty-note">Belum ada berita terbit. Silakan login admin dan terbitkan berita pertama Anda.</p>

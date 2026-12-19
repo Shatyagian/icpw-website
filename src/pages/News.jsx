@@ -6,7 +6,7 @@ import { CATEGORIES } from '../data/seed.js'
 import NewsCard from '../components/NewsCard.jsx'
 
 export default function News() {
-  const { news } = useNews()
+  const { news, loading, error } = useNews()
   const [params] = useSearchParams()
   const initialCat = params.get('kategori') || 'Semua'
   const [category, setCategory] = useState(initialCat)
@@ -50,7 +50,11 @@ export default function News() {
 
           <p className="result-count">Menampilkan <strong>{filtered.length}</strong> berita{category !== 'Semua' && <> kategori <strong>{category}</strong></>}</p>
 
-          {filtered.length ? (
+          {loading ? (
+            <p className="empty-note">Memuat berita dari server…</p>
+          ) : error ? (
+            <p className="alert error">{error}<br />Pastikan server API berjalan (<code>npm run server</code>), lalu muat ulang halaman.</p>
+          ) : filtered.length ? (
             <div className="grid-3">{filtered.map((n) => <NewsCard key={n.id} item={n} />)}</div>
           ) : (
             <div className="empty-box">

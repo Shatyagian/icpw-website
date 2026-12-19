@@ -10,16 +10,20 @@ export default function Contact() {
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (!form.name.trim() || !form.email.trim() || !form.subject.trim() || !form.message.trim()) {
       setError('Mohon lengkapi semua kolom formulir.'); return
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) { setError('Format email belum valid.'); return }
-    addMessage(form)
-    setSent(true); setError('')
-    setForm({ name: '', email: '', subject: '', message: '' })
-    setTimeout(() => setSent(false), 5000)
+    try {
+      await addMessage(form)
+      setSent(true); setError('')
+      setForm({ name: '', email: '', subject: '', message: '' })
+      setTimeout(() => setSent(false), 5000)
+    } catch (err) {
+      setError(err.message || 'Gagal mengirim pesan. Coba lagi nanti.')
+    }
   }
 
   return (

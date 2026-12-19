@@ -18,6 +18,8 @@ import Dashboard from './pages/admin/Dashboard.jsx'
 import NewsManage from './pages/admin/NewsManage.jsx'
 import NewsForm from './pages/admin/NewsForm.jsx'
 import Messages from './pages/admin/Messages.jsx'
+import Register from './pages/admin/Register.jsx'
+import Users from './pages/admin/Users.jsx'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -54,6 +56,7 @@ function Shell() {
           <Route path="/admin/berita/tambah" element={<ProtectedRoute><NewsForm /></ProtectedRoute>} />
           <Route path="/admin/berita/edit/:id" element={<ProtectedRoute><NewsForm /></ProtectedRoute>} />
           <Route path="/admin/pesan" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+          <Route path="/admin/pengguna" element={<ProtectedRoute><Users /></ProtectedRoute>} />
         </Route>
       </Routes>
     )
@@ -71,6 +74,7 @@ function Shell() {
           <Route path="/kegiatan" element={<Activities />} />
           <Route path="/kontak" element={<Contact />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

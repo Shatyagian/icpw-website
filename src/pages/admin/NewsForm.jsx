@@ -27,15 +27,19 @@ export default function NewsForm() {
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (!form.title.trim() || !form.excerpt.trim() || !form.content.trim() || !form.author.trim()) {
       setError('Judul, ringkasan, isi berita, dan penulis wajib diisi.'); return
     }
     const payload = { ...form, slug: slugify(form.title) }
-    if (isEdit) updateNews(id, payload); else addNews(payload)
-    setSaved(true); setError('')
-    setTimeout(() => navigate('/admin/berita'), 900)
+    try {
+      if (isEdit) await updateNews(id, payload); else await addNews(payload)
+      setSaved(true); setError('')
+      setTimeout(() => navigate('/admin/berita'), 900)
+    } catch (err) {
+      setError(err.status === 401 ? 'Sesi berakhir. Silakan login ulang untuk menyimpan berita.' : (err.message || 'Gagal menyimpan berita.'))
+    }
   }
 
   return (

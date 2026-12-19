@@ -2,25 +2,39 @@
 
 Website organisasi press kepolisian dengan jiwa patriot, dilengkapi CMS admin untuk pengisian dan pengelolaan berita.
 
-## Menjalankan
+## Menjalankan (dengan backend API)
 
-```bash
-npm install
-npm run dev
+Data akun, berita, dan pesan disimpan di **server** (bukan `localStorage` browser).
+Jalankan dua proses dalam dua terminal:
+
+```powershell
+# Terminal 1 — backend API (port 3001)
+npm.cmd install
+npm.cmd run server
+
+# Terminal 2 — frontend Vite (port 5173, otomatis proxy /api ke backend)
+npm.cmd run dev
 ```
 
 Buka http://localhost:5173
 
-## Login Admin (Demo)
+Atau mode satu server (setelah `npm run build`): `npm run start` — frontend `dist/` + API dalam satu port.
 
-- **Username:** `admin`
-- **Password:** `icpw2026`
+## Akun Admin
 
-> Demo client-side memakai `localStorage`. Untuk produksi, hubungkan ke backend/database (mis. Supabase/Firebase).
+- Akun awal (demo): **admin** / **icpw2026** — dibuat otomatis saat server pertama kali jalan. Segera ganti password-nya di menu **Kelola Admin**, atau hapus akun demo setelah membuat akun Anda sendiri.
+- Buat akun sendiri: halaman **Login → Buat akun admin** (`/register`), atau lewat menu **Kelola Admin** di dashboard.
+- Password disimpan ter-hash (scrypt + salt) di server; sesi memakai cookie `httpOnly`.
+- Tambah/edit berita wajib login (route admin terproteksi).
+
+## Deploy Vercel
+
+- `vercel.json` sudah mengatur rewrite `/api/*` ke fungsi serverless (`api/index.js`) dan fallback SPA.
+- Catatan: penyimpanan file JSON di `server/data/db.json` cocok untuk lokal. Untuk produksi persisten di Vercel, ganti lapisan `server/app.js` (`loadDB/saveDB`) dengan Supabase/Postgres — skema siap pakai ada di `supabase/schema.sql`.
 
 ## Fitur
 
 - Beranda patriotik, Tentang, Berita, Detail Berita, Kegiatan & Galeri, Kontak
 - Kategori berita: **Berita Utama**, **Kegiatan**, **Opini**
-- Admin CMS: dashboard, tambah/edit/hapus berita, draft/publish, pesan masuk
+- Admin CMS: dashboard, tambah/edit/hapus berita, draft/publish, pesan masuk, kelola admin
 - Pencarian & filter kategori berita

@@ -1,28 +1,72 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { apiGet, apiPost, apiPut, apiDelete } from '../lib/api.js'
 
 const AuthContext = createContext(null)
-const DEMO_USER = { username: 'admin', password: 'icpw2026', name: 'Administrator ICPW', role: 'Admin' }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('icpw_user')) } catch (_) { return null }
-  })
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const login = (username, password) => {
-    if (username.trim() === DEMO_USER.username && password === DEMO_USER.password) {
-      const u = { username: DEMO_USER.username, name: DEMO_USER.name, role: DEMO_USER.role }
-      localStorage.setItem('icpw_user', JSON.stringify(u))
-      setUser(u); setError('')
+  useEffect(() => {
+    let alive = true
+    apiGet('/api/auth/me')
+      .then((d) => { if (alive) setUser(d.user || null) })
+      .catch(() => { if (alive) setUser(null) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
+
+  const login = useCallback(async (username, password) => {
+    try {
+      const d = await apiPost('/api/auth/login', { username: String(username).trim(), password })
+      setUser(d.user); setError('')
       return true
+    } catch (e) {
+      setError(e.message || 'Gagal login.')
+      return false
     }
-    setError('Username atau password salah. Gunakan demo: admin / icpw2026')
-    return false
-  }
+  }, [])
 
-  const logout = () => { localStorage.removeItem('icpw_user'); setUser(null) }
+  const register = useCallback(async ({ name, username, password }) => {
+    try {
+      const d = await apiPost('/api/auth/register', { name, username, password })
+      setUser(d.user); setError('')
+      return true
+    } catch (e) {
+      setError(e.message || 'Gagal membuat akun.')
+      return false
+    }
+  }, [])
 
-  return <AuthContext.Provider value={{ user, login, logout, error }}>{children}</AuthContext.Provider>
+  const logout = useCallback(async () => {
+    try { await apiPost('/api/auth/logout', {}) } catch (_) {}
+    setUser(null); setError('')
+  }, [])
+
+  const fetchUsers = useCallback(async () => {
+    const d = await apiGet('/api/admin/users')
+    return d.users || []
+  }, [])
+
+  const createUser = useCallback(async (payload) => {
+    const d = await apiPost('/api/admin/users', payload)
+    return d.user
+  }, [])
+
+  const deleteUser = useCallback(async (id) => {
+    await apiDelete(`/api/admin/users/${id}`)
+  }, [])
+
+  const changePassword = useCallback(async ({ currentPassword, newPassword }) => {
+    await apiPut('/api/admin/users/me/password', { currentPassword, newPassword })
+  }, [])
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout, error, setError, fetchUsers, createUser, deleteUser, changePassword }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export const useAuth = () => useContext(AuthContext)

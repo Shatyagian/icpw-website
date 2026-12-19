@@ -384,6 +384,19 @@ body{background:linear-gradient(180deg,#FFFDF9 0%,var(--bg) 320px)}
   .reveal{opacity:1!important}
 }
 
+/* Admin accounts */
+.alert.info{background:#FFF6E0;color:#7A5B00;border:1px solid #EAD48A}
+.auth-switch{margin-top:16px;font-size:14px;color:var(--muted)}
+.auth-switch a{color:var(--red);font-weight:800}
+.auth-switch a:hover{text-decoration:underline}
+.field-hint{font-weight:600;color:var(--muted);font-size:12.5px}
+.stack-form label{display:flex;flex-direction:column;gap:7px;font-weight:700;font-size:14px;color:var(--navy);margin-bottom:16px}
+.stack-form input{font-family:inherit;font-size:15px;padding:12px 15px;border:1.5px solid var(--border);border-radius:var(--radius-sm);outline:none;background:#fff;color:var(--text);width:100%}
+.stack-form input:focus{border-color:var(--gold-dark);box-shadow:0 0 0 3px rgba(217,35,35,.16)}
+.muted-note{color:var(--muted);font-size:13px;margin-top:12px}
+.muted-note code{color:var(--red);font-weight:700}
+.login-form label small.field-hint{font-weight:600}
+
 /* RESPONSIVE */
 @media(max-width:1024px){
   .grid-4{grid-template-columns:repeat(2,1fr)}

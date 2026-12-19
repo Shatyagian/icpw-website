@@ -4,7 +4,10 @@ import { useNews } from '../../context/NewsContext.jsx'
 export default function Messages() {
   const { messages, deleteMessage } = useNews()
 
-  const remove = (m) => { if (confirm(`Hapus pesan dari ${m.name}?`)) deleteMessage(m.id) }
+  const remove = async (m) => {
+    if (!confirm(`Hapus pesan dari ${m.name}?`)) return
+    try { await deleteMessage(m.id) } catch (e) { alert(e.message || 'Gagal menghapus pesan.') }
+  }
 
   return (
     <>

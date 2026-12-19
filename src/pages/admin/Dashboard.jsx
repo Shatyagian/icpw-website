@@ -27,7 +27,7 @@ export default function Dashboard() {
           <p>Selamat datang, <strong>{user?.name}</strong>. Berikut ringkasan portal ICPW.</p>
         </div>
         <div className="admin-head-actions">
-          <button className="btn btn-outline btn-sm" onClick={() => { if (confirm('Kembalikan data ke contoh awal? Berita & pesan Anda saat ini akan tertimpa.')) resetData() }}>
+          <button className="btn btn-outline btn-sm" onClick={async () => { if (confirm('Kembalikan data ke contoh awal? Berita & pesan Anda saat ini akan tertimpa.')) { try { await resetData() } catch (e) { alert(e.message) } } }}>
             <RefreshCcw size={15} /> Reset Data Demo
           </button>
           <Link to="/admin/berita/tambah" className="btn btn-red btn-sm"><Plus size={16} /> Tambah Berita</Link>

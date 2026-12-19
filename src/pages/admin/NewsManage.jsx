@@ -19,7 +19,10 @@ export default function NewsManage() {
     return okQ && okC && okS
   }).sort((a, b) => new Date(b.date) - new Date(a.date)), [news, query, cat, status])
 
-  const remove = (n) => { if (confirm(`Hapus berita "${n.title}"? Tindakan ini tidak dapat dibatalkan.`)) deleteNews(n.id) }
+  const remove = async (n) => {
+    if (!confirm(`Hapus berita "${n.title}"? Tindakan ini tidak dapat dibatalkan.`)) return
+    try { await deleteNews(n.id) } catch (e) { alert(e.message || 'Gagal menghapus berita.') }
+  }
 
   return (
     <>
