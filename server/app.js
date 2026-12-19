@@ -1,84 +1,34 @@
 import express from 'express'
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
-import { promisify } from 'node:util'
-import os from 'node:os'
-import { fileURLToPath } from 'node:url'
 import { seedNews, seedMessages, CATEGORIES } from '../src/data/seed.js'
+import { hashPassword, verifyPassword } from './password.js'
+import { loadDB, saveDB, useSupabase } from './store.js'
 
-const scrypt = promisify(crypto.scrypt)
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-// Vercel serverless filesystems are read-only outside /tmp — store the JSON DB there in that case.
-const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'icpw-data') : path.join(__dirname, 'data')
-const DB_PATH = process.env.ICPW_DB_PATH || path.join(DATA_DIR, 'db.json')
 const COOKIE_NAME = 'icpw_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 const app = express()
 app.use(express.json({ limit: '1mb' }))
 
-// ---------- password hashing (scrypt + salt, never stored in plaintext) ----------
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex')
-  const key = await scrypt(password, salt, 64)
-  return `${salt}:${key.toString('hex')}`
-}
-
-async function verifyPassword(password, stored) {
-  if (!stored || !stored.includes(':')) return false
-  const [salt, hash] = stored.split(':')
-  const key = await scrypt(password, salt, 64)
-  const expected = Buffer.from(hash, 'hex')
-  return expected.length === key.length && crypto.timingSafeEqual(expected, key)
-}
-
 const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex')
 const slugify = (t) => String(t || '').toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-')
 const publicUser = (u) => u && ({ id: u.id, name: u.name, username: u.username, role: u.role, createdAt: u.createdAt })
 
-// ---------- server-side data store (JSON file on the server, NOT browser storage) ----------
-// Production note: swap this file store for Supabase/Postgres (see supabase/schema.sql).
-// The route handlers below only depend on loadDB/saveDB, so the swap is localized here.
-let db = null
-
-async function loadDB() {
-  if (db) return db
-  fs.mkdirSync(DATA_DIR, { recursive: true })
-  if (fs.existsSync(DB_PATH)) {
-    db = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'))
-  } else {
-    db = {
-      users: [{
-        id: crypto.randomUUID(),
-        name: 'Administrator ICPW',
-        username: 'admin',
-        passwordHash: await hashPassword('icpw2026'),
-        role: 'Admin',
-        createdAt: new Date().toISOString(),
-      }],
-      news: seedNews,
-      messages: seedMessages,
-      sessions: [],
-    }
-    saveDB()
-  }
-  // prune expired sessions
-  const now = Date.now()
-  const before = db.sessions.length
-  db.sessions = db.sessions.filter((s) => s.expiresAt > now)
-  if (db.sessions.length !== before) saveDB()
-  return db
-}
-
-function saveDB() {
-  fs.mkdirSync(DATA_DIR, { recursive: true })
-  const tmp = `${DB_PATH}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2))
-  fs.renameSync(tmp, DB_PATH)
-}
-
-await loadDB()
+// ---------- data store (Supabase Postgres when SUPABASE_* env is set, else local JSON file) ----------
+const db = await loadDB(async () => ({
+  users: [{
+    id: crypto.randomUUID(),
+    name: 'Administrator ICPW',
+    username: 'admin',
+    passwordHash: await hashPassword('icpw2026'),
+    role: 'Admin',
+    createdAt: new Date().toISOString(),
+  }],
+  news: seedNews,
+  messages: seedMessages,
+  sessions: [],
+}))
+console.log(`[ICPW] Data store: ${useSupabase ? 'Supabase Postgres' : 'file JSON lokal (fallback)'}`)
 
 // ---------- helpers ----------
 function parseCookies(req) {
@@ -139,6 +89,13 @@ function validateCredentials({ name, username, password }) {
   return null
 }
 
+async function createSession(req, res, user) {
+  const token = crypto.randomBytes(32).toString('hex')
+  db.sessions.push({ tokenHash: tokenHash(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS })
+  await saveDB(db)
+  setSessionCookie(req, res, token)
+}
+
 // ---------- auth ----------
 app.post('/api/auth/register', async (req, res) => {
   const { name, username, password } = req.body || {}
@@ -157,10 +114,7 @@ app.post('/api/auth/register', async (req, res) => {
     createdAt: new Date().toISOString(),
   }
   db.users.push(user)
-  const token = crypto.randomBytes(32).toString('hex')
-  db.sessions.push({ tokenHash: tokenHash(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS })
-  saveDB()
-  setSessionCookie(req, res, token)
+  await createSession(req, res, user)
   res.status(201).json({ user: publicUser(user) })
 })
 
@@ -169,17 +123,14 @@ app.post('/api/auth/login', async (req, res) => {
   const user = db.users.find((u) => u.username.toLowerCase() === String(username || '').trim().toLowerCase())
   const ok = user && await verifyPassword(String(password || ''), user.passwordHash)
   if (!ok) return res.status(401).json({ error: 'Username atau password salah.' })
-  const token = crypto.randomBytes(32).toString('hex')
-  db.sessions.push({ tokenHash: tokenHash(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS })
-  saveDB()
-  setSessionCookie(req, res, token)
+  await createSession(req, res, user)
   res.json({ user: publicUser(user) })
 })
 
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', async (req, res) => {
   const token = parseCookies(req)[COOKIE_NAME]
   if (token) db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash(token))
-  saveDB()
+  await saveDB(db)
   clearSessionCookie(res)
   res.json({ ok: true })
 })
@@ -211,7 +162,7 @@ app.post('/api/admin/users', requireAuth, async (req, res) => {
     createdAt: new Date().toISOString(),
   }
   db.users.push(user)
-  saveDB()
+  await saveDB(db)
   res.status(201).json({ user: publicUser(user) })
 })
 
@@ -223,11 +174,11 @@ app.put('/api/admin/users/me/password', requireAuth, async (req, res) => {
   const ok = await verifyPassword(String(currentPassword || ''), req.user.passwordHash)
   if (!ok) return res.status(401).json({ error: 'Password saat ini salah.' })
   req.user.passwordHash = await hashPassword(String(newPassword))
-  saveDB()
+  await saveDB(db)
   res.json({ ok: true })
 })
 
-app.delete('/api/admin/users/:id', requireAuth, (req, res) => {
+app.delete('/api/admin/users/:id', requireAuth, async (req, res) => {
   if (req.params.id === req.user.id) {
     return res.status(400).json({ error: 'Anda tidak dapat menghapus akun yang sedang login.' })
   }
@@ -238,7 +189,7 @@ app.delete('/api/admin/users/:id', requireAuth, (req, res) => {
   if (!target) return res.status(404).json({ error: 'Akun tidak ditemukan.' })
   db.users = db.users.filter((u) => u.id !== req.params.id)
   db.sessions = db.sessions.filter((s) => s.userId !== req.params.id)
-  saveDB()
+  await saveDB(db)
   res.json({ ok: true })
 })
 
@@ -273,18 +224,18 @@ function cleanNews(body, existing = {}) {
   return item
 }
 
-app.post('/api/admin/news', requireAuth, (req, res) => {
+app.post('/api/admin/news', requireAuth, async (req, res) => {
   const item = cleanNews(req.body || {})
   if (!item.title || !item.excerpt || !item.content) {
     return res.status(400).json({ error: 'Judul, ringkasan, dan isi berita wajib diisi.' })
   }
   const created = { ...item, id: crypto.randomUUID() }
   db.news.unshift(created)
-  saveDB()
+  await saveDB(db)
   res.status(201).json({ news: created })
 })
 
-app.put('/api/admin/news/:id', requireAuth, (req, res) => {
+app.put('/api/admin/news/:id', requireAuth, async (req, res) => {
   const idx = db.news.findIndex((n) => n.id === req.params.id)
   if (idx === -1) return res.status(404).json({ error: 'Berita tidak ditemukan.' })
   const updated = { ...cleanNews(req.body || {}, db.news[idx]), id: db.news[idx].id }
@@ -292,25 +243,25 @@ app.put('/api/admin/news/:id', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Judul, ringkasan, dan isi berita wajib diisi.' })
   }
   db.news[idx] = updated
-  saveDB()
+  await saveDB(db)
   res.json({ news: updated })
 })
 
-app.delete('/api/admin/news/:id', requireAuth, (req, res) => {
+app.delete('/api/admin/news/:id', requireAuth, async (req, res) => {
   db.news = db.news.filter((n) => n.id !== req.params.id)
-  saveDB()
+  await saveDB(db)
   res.json({ ok: true })
 })
 
-app.post('/api/admin/reset', requireAuth, (req, res) => {
+app.post('/api/admin/reset', requireAuth, async (req, res) => {
   db.news = seedNews
   db.messages = seedMessages
-  saveDB()
+  await saveDB(db)
   res.json({ ok: true })
 })
 
 // ---------- messages ----------
-app.post('/api/messages', (req, res) => {
+app.post('/api/messages', async (req, res) => {
   const { name, email, subject, message } = req.body || {}
   if (!name?.trim() || !email?.trim() || !subject?.trim() || !message?.trim()) {
     return res.status(400).json({ error: 'Semua kolom pesan wajib diisi.' })
@@ -327,7 +278,7 @@ app.post('/api/messages', (req, res) => {
     date: new Date().toISOString(),
   }
   db.messages.unshift(item)
-  saveDB()
+  await saveDB(db)
   res.status(201).json({ message: item })
 })
 
@@ -335,12 +286,23 @@ app.get('/api/admin/messages', requireAuth, (req, res) => {
   res.json({ messages: db.messages })
 })
 
-app.delete('/api/admin/messages/:id', requireAuth, (req, res) => {
+app.delete('/api/admin/messages/:id', requireAuth, async (req, res) => {
   db.messages = db.messages.filter((m) => m.id !== req.params.id)
-  saveDB()
+  await saveDB(db)
   res.json({ ok: true })
 })
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint API tidak ditemukan.' }))
+
+// JSON error handler (malformed bodies, store errors, etc.) — always respond as JSON for /api
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err)
+  console.error('[ICPW] Error:', err?.message || err)
+  const status = err?.status && Number.isInteger(err.status) ? err.status : 500
+  const message = status === 400 && err?.type === 'entity.parse.failed'
+    ? 'Body JSON tidak valid.'
+    : (err?.message || 'Terjadi kesalahan pada server.')
+  res.status(status).json({ error: message })
+})
 
 export default app

@@ -1,0 +1,117 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { createClient } from '@supabase/supabase-js'
+import './env.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'icpw-data') : path.join(__dirname, 'data')
+const DB_PATH = process.env.ICPW_DB_PATH || path.join(DATA_DIR, 'db.json')
+
+const SUPABASE_URL = process.env.SUPABASE_URL
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
+export const useSupabase = Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY) && process.env.ICPW_FORCE_FILE_DB !== '1'
+
+export const supabase = useSupabase
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+  : null
+
+const userToRow = (u) => ({ id: u.id, name: u.name, username: u.username, password_hash: u.passwordHash, role: u.role || 'Admin', created_at: u.createdAt || new Date().toISOString() })
+const rowToUser = (r) => ({ id: r.id, name: r.name, username: r.username, passwordHash: r.password_hash, role: r.role, createdAt: r.created_at })
+const newsToRow = (n) => ({ id: n.id, title: n.title, slug: n.slug, category: n.category, excerpt: n.excerpt, content: n.content, author: n.author, date: n.date, image: n.image || '', status: n.status, featured: Boolean(n.featured) })
+const rowToNews = (r) => ({ ...r })
+const msgToRow = (m) => ({ id: m.id, name: m.name, email: m.email, subject: m.subject, message: m.message, date: m.date })
+
+function missingTablesError(err) {
+  return new Error(
+    'Tabel Supabase belum dibuat atau tidak dapat diakses. ' +
+    'Jalankan supabase/schema.sql di Supabase Dashboard → SQL Editor, lalu mulai ulang server. ' +
+    `Detail: ${err?.message || err}`
+  )
+}
+
+async function loadFromSupabase(seedFactory) {
+  const [usersRes, newsRes, messagesRes, sessionsRes] = await Promise.all([
+    supabase.from('app_users').select('*'),
+    supabase.from('news').select('*').order('date', { ascending: false }),
+    supabase.from('messages').select('*').order('date', { ascending: false }),
+    supabase.from('app_sessions').select('*'),
+  ])
+  for (const r of [usersRes, newsRes, messagesRes, sessionsRes]) {
+    if (r.error) throw missingTablesError(r.error)
+  }
+  let db = {
+    users: (usersRes.data || []).map(rowToUser),
+    news: newsRes.data || [],
+    messages: messagesRes.data || [],
+    sessions: (sessionsRes.data || []).map((s) => ({ tokenHash: s.token_hash, userId: s.user_id, expiresAt: Number(s.expires_at) })),
+  }
+  if (!db.users.length && !db.news.length && !db.messages.length) {
+    db = await seedFactory()
+    await saveToSupabase(db)
+  }
+  return db
+}
+
+async function saveToSupabase(db) {
+  // Small dataset: full replace keeps the in-memory cache and DB consistent.
+  const ops = []
+  ops.push(supabase.from('app_sessions').delete().neq('token_hash', '__none__'))
+  ops.push(supabase.from('news').delete().neq('id', '__none__'))
+  ops.push(supabase.from('messages').delete().neq('id', '__none__'))
+  ops.push(supabase.from('app_users').delete().neq('id', '__none__'))
+  for (const op of ops) {
+    const { error } = await op
+    if (error) throw missingTablesError(error)
+  }
+  const inserts = []
+  if (db.users.length) inserts.push(supabase.from('app_users').insert(db.users.map(userToRow)))
+  if (db.news.length) inserts.push(supabase.from('news').insert(db.news.map(newsToRow)))
+  if (db.messages.length) inserts.push(supabase.from('messages').insert(db.messages.map(msgToRow)))
+  if (db.sessions.length) inserts.push(supabase.from('app_sessions').insert(db.sessions.map((s) => ({ token_hash: s.tokenHash, user_id: s.userId, expires_at: s.expiresAt }))))
+  for (const op of inserts) {
+    const { error } = await op
+    if (error) throw new Error(`Gagal menyimpan ke Supabase: ${error.message}`)
+  }
+}
+
+function loadFromFile_sync() {
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  if (fs.existsSync(DB_PATH)) return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'))
+  return null
+}
+
+function saveToFile(db) {
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  const tmp = `${DB_PATH}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2))
+  fs.renameSync(tmp, DB_PATH)
+}
+
+/**
+ * Load the whole app state. `seedFactory` (async) returns the initial db
+ * used when the store is empty (first run).
+ */
+export async function loadDB(seedFactory) {
+  let db
+  if (useSupabase) {
+    db = await loadFromSupabase(seedFactory)
+  } else {
+    db = loadFromFile_sync()
+    if (!db) {
+      db = await seedFactory()
+      saveToFile(db)
+    }
+  }
+  const now = Date.now()
+  const before = db.sessions.length
+  db.sessions = db.sessions.filter((s) => s.expiresAt > now)
+  if (db.sessions.length !== before) await saveDB(db)
+  return db
+}
+
+export async function saveDB(db) {
+  if (useSupabase) return saveToSupabase(db)
+  return saveToFile(db)
+}
