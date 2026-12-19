@@ -15,7 +15,7 @@ const slugify = (t) => String(t || '').toLowerCase().trim().replace(/[^\w\s-]/g,
 const publicUser = (u) => u && ({ id: u.id, name: u.name, username: u.username, role: u.role, createdAt: u.createdAt })
 
 // ---------- data store (Supabase Postgres when SUPABASE_* env is set, else local JSON file) ----------
-const db = await loadDB(async () => ({
+const seedFactory = async () => ({
   users: [{
     id: crypto.randomUUID(),
     name: 'Administrator ICPW',
@@ -27,7 +27,8 @@ const db = await loadDB(async () => ({
   news: seedNews,
   messages: seedMessages,
   sessions: [],
-}))
+})
+let db = await loadDB(seedFactory)
 console.log(`[ICPW] Data store: ${useSupabase ? 'Supabase Postgres' : 'file JSON lokal (fallback)'}`)
 
 // ---------- helpers ----------
@@ -79,6 +80,19 @@ function csrfGuard(req, res, next) {
   next()
 }
 app.use(csrfGuard)
+
+// Reload state from the store at the start of every API request.
+// Serverless instances each keep their own memory, so a cached copy would go
+// stale across instances (e.g. a session created by instance A must be visible
+// to instance B on the next request).
+app.use('/api', async (req, res, next) => {
+  try {
+    db = await loadDB(seedFactory)
+    next()
+  } catch (err) {
+    next(err)
+  }
+})
 
 function validateCredentials({ name, username, password }) {
   if (!name || !String(name).trim()) return 'Nama wajib diisi.'
