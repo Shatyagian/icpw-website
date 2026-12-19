@@ -3,12 +3,14 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { seedNews, seedMessages, CATEGORIES } from '../src/data/seed.js'
 
 const scrypt = promisify(crypto.scrypt)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = path.join(__dirname, 'data')
+// Vercel serverless filesystems are read-only outside /tmp — store the JSON DB there in that case.
+const DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'icpw-data') : path.join(__dirname, 'data')
 const DB_PATH = process.env.ICPW_DB_PATH || path.join(DATA_DIR, 'db.json')
 const COOKIE_NAME = 'icpw_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
