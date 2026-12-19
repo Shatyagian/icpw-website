@@ -2,7 +2,8 @@ import express from 'express'
 import crypto from 'node:crypto'
 import { seedNews, seedMessages, CATEGORIES } from '../src/data/seed.js'
 import { hashPassword, verifyPassword } from './password.js'
-import { loadDB, saveDB, useSupabase } from './store.js'
+import { loadDB, saveDB, useSupabase, recordLoginHistory, getLoginHistory } from './store.js'
+import { notifyTelegram } from './notify.js'
 
 const COOKIE_NAME = 'icpw_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -103,6 +104,30 @@ function validateCredentials({ name, username, password }) {
   return null
 }
 
+function clientInfo(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+  return {
+    ip: fwd || req.ip || req.socket?.remoteAddress || '',
+    userAgent: String(req.headers['user-agent'] || ''),
+  }
+}
+
+// Audit trail: record locally (Supabase/file) + mirror to Telegram when configured.
+// Passwords/tokens are never included. Failures here must never break auth flows.
+async function logHistory(req, action, userLike = {}) {
+  const entry = {
+    id: crypto.randomUUID(),
+    username: userLike.username || '',
+    name: userLike.name || '',
+    action,
+    ...clientInfo(req),
+    createdAt: new Date().toISOString(),
+  }
+  try { await recordLoginHistory(entry) } catch (e) { console.error('[ICPW] login_history:', e.message) }
+  try { await notifyTelegram(entry) } catch (_) {}
+  return entry
+}
+
 async function createSession(req, res, user) {
   const token = crypto.randomBytes(32).toString('hex')
   db.sessions.push({ tokenHash: tokenHash(token), userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS })
@@ -117,6 +142,7 @@ app.post('/api/auth/register', async (req, res) => {
   if (err) return res.status(400).json({ error: err })
   const uname = String(username).trim().toLowerCase()
   if (db.users.some((u) => u.username.toLowerCase() === uname)) {
+    await logHistory(req, 'register_failed', { name, username })
     return res.status(409).json({ error: 'Username sudah digunakan. Pilih username lain.' })
   }
   const user = {
@@ -129,6 +155,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
   db.users.push(user)
   await createSession(req, res, user)
+  await logHistory(req, 'register', user)
   res.status(201).json({ user: publicUser(user) })
 })
 
@@ -136,16 +163,22 @@ app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body || {}
   const user = db.users.find((u) => u.username.toLowerCase() === String(username || '').trim().toLowerCase())
   const ok = user && await verifyPassword(String(password || ''), user.passwordHash)
-  if (!ok) return res.status(401).json({ error: 'Username atau password salah.' })
+  if (!ok) {
+    await logHistory(req, 'login_failed', { username: String(username || ''), name: user?.name || '' })
+    return res.status(401).json({ error: 'Username atau password salah.' })
+  }
   await createSession(req, res, user)
+  await logHistory(req, 'login', user)
   res.json({ user: publicUser(user) })
 })
 
 app.post('/api/auth/logout', async (req, res) => {
+  const actor = currentUser(req)
   const token = parseCookies(req)[COOKIE_NAME]
   if (token) db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash(token))
   await saveDB(db)
   clearSessionCookie(res)
+  if (actor) await logHistory(req, 'logout', actor)
   res.json({ ok: true })
 })
 
@@ -177,6 +210,7 @@ app.post('/api/admin/users', requireAuth, async (req, res) => {
   }
   db.users.push(user)
   await saveDB(db)
+  await logHistory(req, 'user_created', user)
   res.status(201).json({ user: publicUser(user) })
 })
 
@@ -189,6 +223,7 @@ app.put('/api/admin/users/me/password', requireAuth, async (req, res) => {
   if (!ok) return res.status(401).json({ error: 'Password saat ini salah.' })
   req.user.passwordHash = await hashPassword(String(newPassword))
   await saveDB(db)
+  await logHistory(req, 'password_changed', req.user)
   res.json({ ok: true })
 })
 
@@ -204,7 +239,19 @@ app.delete('/api/admin/users/:id', requireAuth, async (req, res) => {
   db.users = db.users.filter((u) => u.id !== req.params.id)
   db.sessions = db.sessions.filter((s) => s.userId !== req.params.id)
   await saveDB(db)
+  await logHistory(req, 'user_deleted', target)
   res.json({ ok: true })
+})
+
+// ---------- login history (login required) ----------
+app.get('/api/admin/login-history', requireAuth, async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit || '200', 10) || 200, 500)
+  let history = await getLoginHistory(limit)
+  const action = String(req.query.action || '')
+  const q = String(req.query.q || '').toLowerCase().trim()
+  if (action) history = history.filter((h) => h.action === action)
+  if (q) history = history.filter((h) => `${h.username} ${h.name}`.toLowerCase().includes(q))
+  res.json({ history })
 })
 
 // ---------- news ----------

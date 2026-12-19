@@ -51,7 +51,21 @@ create index if not exists app_users_username_idx on public.app_users (lower(use
 create index if not exists news_slug_idx on public.news (slug);
 create index if not exists news_status_idx on public.news (status);
 
+create table if not exists public.login_history (
+  id text primary key,
+  username text not null default '',
+  name text not null default '',
+  action text not null,
+  ip text not null default '',
+  user_agent text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists login_history_created_idx on public.login_history (created_at desc);
+create index if not exists login_history_username_idx on public.login_history (lower(username));
+create index if not exists login_history_action_idx on public.login_history (action);
+
 alter table public.app_users enable row level security;
+alter table public.login_history enable row level security;
 alter table public.app_sessions enable row level security;
 alter table public.news enable row level security;
 alter table public.messages enable row level security;

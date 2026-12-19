@@ -27,6 +27,17 @@ Atau mode satu server (setelah `npm run build`): `npm run start` — frontend `d
 - Password disimpan ter-hash (scrypt + salt) di server; sesi memakai cookie `httpOnly`.
 - Tambah/edit berita wajib login (route admin terproteksi).
 
+## Riwayat Login & Notifikasi Telegram
+
+- Setiap register, login berhasil/gagal, logout, ganti password, tambah/hapus admin dicatat ke tabel `login_history` di Supabase dan tampil di dashboard **Riwayat Login** (`/admin/riwayat`). Password tidak pernah dicatat.
+- Aktifkan tabelnya dengan menjalankan `supabase/login_history.sql` di Supabase Dashboard → SQL Editor (sekali saja).
+- Salinan real-time ke Telegram (opsional): buat bot via @BotFather, chat bot Anda sekali, lalu isi di `.env` lokal dan Vercel Environment Variables (jangan commit token):
+
+  ```
+  TELEGRAM_BOT_TOKEN=<token dari BotFather>
+  TELEGRAM_CHAT_ID=<chat id Anda>
+  ```
+
 ## Deploy Vercel
 
 - `vercel.json` sudah mengatur rewrite `/api/*` ke fungsi serverless (`api/index.js`) dan fallback SPA.
@@ -36,5 +47,5 @@ Atau mode satu server (setelah `npm run build`): `npm run start` — frontend `d
 
 - Beranda patriotik, Tentang, Berita, Detail Berita, Kegiatan & Galeri, Kontak
 - Kategori berita: **Berita Utama**, **Kegiatan**, **Opini**
-- Admin CMS: dashboard, tambah/edit/hapus berita, draft/publish, pesan masuk, kelola admin
+- Admin CMS: dashboard, tambah/edit/hapus berita, draft/publish, pesan masuk, kelola admin, riwayat login
 - Pencarian & filter kategori berita

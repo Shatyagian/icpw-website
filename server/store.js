@@ -76,6 +76,8 @@ async function saveToSupabase(db) {
   }
 }
 
+let fileDbCache = null
+
 function loadFromFile_sync() {
   fs.mkdirSync(DATA_DIR, { recursive: true })
   if (fs.existsSync(DB_PATH)) return JSON.parse(fs.readFileSync(DB_PATH, 'utf8'))
@@ -103,7 +105,9 @@ export async function loadDB(seedFactory) {
       db = await seedFactory()
       saveToFile(db)
     }
+    fileDbCache = db
   }
+  db.history ??= []
   const now = Date.now()
   const before = db.sessions.length
   db.sessions = db.sessions.filter((s) => s.expiresAt > now)
@@ -113,5 +117,43 @@ export async function loadDB(seedFactory) {
 
 export async function saveDB(db) {
   if (useSupabase) return saveToSupabase(db)
+  fileDbCache = db
   return saveToFile(db)
+}
+
+// ---------- login history (audit log) ----------
+const historyRowToEntry = (r) => ({
+  id: r.id, username: r.username || '', name: r.name || '', action: r.action,
+  ip: r.ip || '', userAgent: r.user_agent || '', createdAt: r.created_at,
+})
+
+export async function recordLoginHistory(entry) {
+  if (useSupabase) {
+    const { error } = await supabase.from('login_history').insert({
+      id: entry.id, username: entry.username || '', name: entry.name || '', action: entry.action,
+      ip: entry.ip || '', user_agent: entry.userAgent || '', created_at: entry.createdAt,
+    })
+    if (error) throw new Error(`login_history insert: ${error.message}`)
+    return
+  }
+  const cur = fileDbCache || loadFromFile_sync()
+  if (!cur) return
+  cur.history ??= []
+  cur.history.unshift({ ...entry })
+  fileDbCache = cur
+  saveToFile(cur)
+}
+
+export async function getLoginHistory(limit = 200) {
+  if (useSupabase) {
+    const { data, error } = await supabase
+      .from('login_history')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    if (error) throw new Error(`login_history select: ${error.message}`)
+    return (data || []).map(historyRowToEntry)
+  }
+  const cur = fileDbCache || loadFromFile_sync()
+  return ((cur?.history) || []).slice(0, limit)
 }

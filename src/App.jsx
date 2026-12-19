@@ -20,6 +20,7 @@ import NewsForm from './pages/admin/NewsForm.jsx'
 import Messages from './pages/admin/Messages.jsx'
 import Register from './pages/admin/Register.jsx'
 import Users from './pages/admin/Users.jsx'
+import LoginHistory from './pages/admin/LoginHistory.jsx'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -57,6 +58,7 @@ function Shell() {
           <Route path="/admin/berita/edit/:id" element={<ProtectedRoute><NewsForm /></ProtectedRoute>} />
           <Route path="/admin/pesan" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
           <Route path="/admin/pengguna" element={<ProtectedRoute><Users /></ProtectedRoute>} />
+          <Route path="/admin/riwayat" element={<ProtectedRoute><LoginHistory /></ProtectedRoute>} />
         </Route>
       </Routes>
     )
