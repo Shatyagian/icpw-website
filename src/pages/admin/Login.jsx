@@ -66,14 +66,14 @@ export default function Login() {
           </label>
           <button className="btn btn-red btn-block" type="submit" disabled={busy}><LogIn size={18} /> {busy ? 'Memproses…' : 'Masuk Dashboard'}</button>
         </form>
+        <p className="auth-switch"><Link to="/lupa-password">Lupa password?</Link></p>
         {(needsVerification || resendMsg) && (
           <button className="btn btn-outline btn-block" style={{ marginTop: 12 }} onClick={resend} disabled={resending || !username.trim()}>
             <Send size={16} /> {resending ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
           </button>
         )}
         <p className="demo-note">
-          Akun awal demo: <code>admin</code> / <code>icpw2026</code> — segera buat akun Anda sendiri, lalu ganti/hapus akun demo di menu Kelola Admin.<br />
-          Data akun disimpan di server (ter-hash), bukan di browser.
+          Data akun disimpan di server (ter-hash), bukan di browser. Lupa password? Gunakan tautan di atas — tautan reset dikirim ke email terdaftar.
         </p>
         <p className="auth-switch">Belum punya akun admin? <Link to="/register">Buat akun admin</Link></p>
       </div>

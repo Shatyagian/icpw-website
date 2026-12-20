@@ -9,6 +9,12 @@ const ACTION_LABELS = {
   password_changed: '🔑 PASSWORD DIGANTI',
   user_created: '👤 ADMIN DIBUAT',
   user_deleted: '🗑️ ADMIN DIHAPUS',
+  password_reset_requested: '🔂 PERMINTAAN RESET PASSWORD',
+  password_reset: '🔑 PASSWORD DIRESET',
+  email_verified: '✅ EMAIL TERVERIFIKASI',
+  verification_email_sent: '📧 EMAIL VERIFIKASI DIKIRIM',
+  verification_email_resent: '📧 EMAIL VERIFIKASI DIKIRIM ULANG',
+  login_blocked_unverified: '⛔ LOGIN DIBLOKIR (BELUM VERIFIKASI)',
 }
 
 function formatTime(iso) {

@@ -25,6 +25,8 @@ const userToRow = (u) => ({
   verified: u.verified !== false,
   verification_token: u.verificationToken || null,
   verification_expires: u.verificationExpires || null,
+  reset_token_hash: u.resetTokenHash || null,
+  reset_expires: u.resetExpires || null,
   created_at: u.createdAt || new Date().toISOString(),
 })
 const rowToUser = (r) => ({
@@ -37,6 +39,8 @@ const rowToUser = (r) => ({
   verified: r.verified === null || r.verified === undefined ? true : Boolean(r.verified),
   verificationToken: r.verification_token || null,
   verificationExpires: r.verification_expires ? Number(r.verification_expires) : null,
+  resetTokenHash: r.reset_token_hash || null,
+  resetExpires: r.reset_expires ? Number(r.reset_expires) : null,
   createdAt: r.created_at,
 })
 const newsToRow = (n) => ({ id: n.id, title: n.title, slug: n.slug, category: n.category, excerpt: n.excerpt, content: n.content, author: n.author, date: n.date, image: n.image || '', status: n.status, featured: Boolean(n.featured) })

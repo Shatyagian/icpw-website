@@ -4,11 +4,13 @@ import { seedNews, seedMessages, CATEGORIES } from '../src/data/seed.js'
 import { hashPassword, verifyPassword } from './password.js'
 import { loadDB, saveDB, useSupabase, recordLoginHistory, getLoginHistory } from './store.js'
 import { notifyTelegram } from './notify.js'
-import { sendVerificationEmail, emailConfigured } from './email.js'
+import { sendVerificationEmail, sendPasswordResetEmail, emailConfigured } from './email.js'
 
 const COOKIE_NAME = 'icpw_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const VERIFY_TOKEN_TTL_MS = 48 * 60 * 60 * 1000 // tautan verifikasi berlaku 48 jam
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000 // tautan reset password berlaku 1 jam
+const RESET_THROTTLE_MS = 60 * 1000 // kirim ulang email reset maks. 1x per menit per akun
 
 const app = express()
 app.use(express.json({ limit: '1mb' }))
@@ -21,15 +23,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const verifyUrl = (t) => `${appUrl()}/verify?token=${t}`
 
 // ---------- data store (Supabase Postgres when SUPABASE_* env is set, else local JSON file) ----------
+// Tanpa akun seed: admin pertama dibuat lewat /register (wajib verifikasi email).
 const seedFactory = async () => ({
-  users: [{
-    id: crypto.randomUUID(),
-    name: 'Administrator ICPW',
-    username: 'admin',
-    passwordHash: await hashPassword('icpw2026'),
-    role: 'Admin',
-    createdAt: new Date().toISOString(),
-  }],
+  users: [],
   news: seedNews,
   messages: seedMessages,
   sessions: [],
@@ -255,6 +251,87 @@ app.post('/api/auth/verify/resend', async (req, res) => {
   }
   res.json({ ok: true, message: 'Email verifikasi telah dikirim ulang. Cek kotak masuk Anda (termasuk folder spam).' })
 })
+
+// ---------- lupa / reset password ----------
+// Throttle ringan per user (anti-spam kirim email).
+const resetThrottle = new Map() // userId -> timestamp permintaan terakhir
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const { identifier } = req.body || {}
+  const ident = String(identifier || '').trim().toLowerCase()
+  const user = ident
+    ? db.users.find((u) => u.username.toLowerCase() === ident || (u.email || '').toLowerCase() === ident)
+    : null
+  // Respon selalu generik: tidak membocorkan akun mana yang terdaftar.
+  const genericMsg = 'Jika akun tersebut ada, tautan reset password telah dikirim ke email terdaftar. Cek kotak masuk dan folder spam Anda.'
+  if (!user || !user.email || !emailConfigured()) {
+    return res.json({ ok: true, message: genericMsg })
+  }
+  const last = resetThrottle.get(user.id) || 0
+  if (Date.now() - last < RESET_THROTTLE_MS) {
+    return res.status(429).json({ error: 'Email reset baru saja dikirim. Tunggu sebentar (maks. 1 email per menit) lalu coba lagi.' })
+  }
+  resetThrottle.set(user.id, Date.now())
+  const token = crypto.randomBytes(32).toString('hex')
+  user.resetTokenHash = tokenHash(token)
+  user.resetExpires = Date.now() + RESET_TOKEN_TTL_MS
+  await saveDB(db)
+  try {
+    await sendPasswordResetEmail({
+      to: user.email,
+      toName: user.name,
+      resetUrl: `${appUrl()}/reset-password?token=${token}`,
+      appUrl: appUrl(),
+    })
+    await logHistory(req, 'password_reset_requested', publicUser(user))
+  } catch (e) {
+    console.error('[ICPW] Kirim email reset password gagal:', e.message)
+    // Jangan bocorkan kegagalan internal ke penanya asing.
+    return res.json({ ok: true, message: genericMsg })
+  }
+  res.json({ ok: true, message: genericMsg })
+})
+
+// Cek kevalidan token reset (dipakai halaman ResetPassword untuk UX).
+app.get('/api/auth/reset-password', async (req, res) => {
+  const token = String(req.query.token || '')
+  const th = tokenHash(token)
+  const user = token && db.users.find((u) => u.resetTokenHash && crypto.timingSafeEqual(
+    Buffer.from(u.resetTokenHash, 'hex'),
+    Buffer.from(th, 'hex'),
+  ))
+  if (!user) return res.status(400).json({ error: 'Tautan reset tidak valid atau sudah pernah dipakai.', invalid: true })
+  if (Date.now() > Number(user.resetExpires || 0)) {
+    return res.status(400).json({ error: 'Tautan reset sudah kedaluwarsa. Minta tautan baru di halaman Lupa Password.', expired: true })
+  }
+  res.json({ ok: true, username: user.username, name: user.name })
+})
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  const { token, newPassword } = req.body || {}
+  if (!newPassword || String(newPassword).length < 8) {
+    return res.status(400).json({ error: 'Password baru minimal 8 karakter.' })
+  }
+  const th = tokenHash(token || '')
+  const user = (token || '') && db.users.find((u) => u.resetTokenHash && crypto.timingSafeEqual(
+    Buffer.from(u.resetTokenHash, 'hex'),
+    Buffer.from(th, 'hex'),
+  ))
+  if (!user) return res.status(400).json({ error: 'Tautan reset tidak valid atau sudah pernah dipakai.', invalid: true })
+  if (Date.now() > Number(user.resetExpires || 0)) {
+    return res.status(400).json({ error: 'Tautan reset sudah kedaluwarsa. Minta tautan baru di halaman Lupa Password.', expired: true })
+  }
+  user.passwordHash = await hashPassword(String(newPassword))
+  user.resetTokenHash = null
+  user.resetExpires = null
+  // Cabut semua sesi: paksa login ulang dengan password baru di semua perangkat.
+  db.sessions = db.sessions.filter((s) => s.userId !== user.id)
+  await saveDB(db)
+  resetThrottle.delete(user.id)
+  await logHistory(req, 'password_reset', publicUser(user))
+  res.json({ ok: true, message: 'Password berhasil diubah. Silakan login dengan password baru Anda.' })
+})
+
 
 app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body || {}

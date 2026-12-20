@@ -63,6 +63,33 @@ function baseHtml(inner) {
 }
 
 /**
+ * Kirim email reset password.
+ * @param {{to:string,toName?:string,resetUrl:string,appUrl?:string}} opts
+ */
+export async function sendPasswordResetEmail({ to, toName, resetUrl, appUrl }) {
+  const home = appUrl || process.env.APP_URL || '/'
+  const subject = 'Reset Password Akun Admin ICPW'
+  const html = baseHtml(`
+    <h2 style="margin:0 0 8px;font-size:19px;">Reset Password Anda</h2>
+    <p>Halo <strong>${(toName || 'Admin')}</strong>,</p>
+    <p>Kami menerima permintaan reset password untuk akun Anda di website ICPW. Klik tombol di bawah ini untuk membuat password baru:</p>
+    <p style="text-align:center;margin:26px 0;">
+      <a href="${resetUrl}" style="display:inline-block;background:#D92323;color:#fff;font-weight:700;font-size:15px;padding:13px 34px;border-radius:999px;text-decoration:none;">Buat Password Baru</a>
+    </p>
+    <p style="color:#6B6259;font-size:13px;">Jika tombol tidak berfungsi, salin dan buka tautan ini di browser:<br><a href="${resetUrl}" style="color:#D92323;word-break:break-all;">${resetUrl}</a></p>
+    <p style="color:#6B6259;font-size:13px;">Tautan ini berlaku <strong>1 jam</strong> dan hanya bisa dipakai sekali. Jika Anda tidak merasa meminta reset password, abaikan saja email ini — password Anda tidak akan berubah.</p>
+    <hr style="border:none;border-top:1px solid #E3DDD3;margin:20px 0;">
+    <p style="font-size:13px;color:#6B6259;">Setelah password diganti, Anda perlu <a href="${home}/login" style="color:#D92323;">login ulang</a> dengan password yang baru.</p>
+  `)
+  const text =
+    `Reset Password Akun Admin ICPW\n\n` +
+    `Halo ${toName || 'Admin'},\n\n` +
+    `Klik tautan berikut untuk membuat password baru (berlaku 1 jam, sekali pakai):\n${resetUrl}\n\n` +
+    `Jika tidak merasa meminta reset password, abaikan email ini.`
+  return sendEmail({ to, toName, subject, html, text })
+}
+
+/**
  * Kirim email verifikasi akun admin baru.
  * @param {{to:string,toName?:string,verifyUrl:string,appUrl?:string}} opts
  */

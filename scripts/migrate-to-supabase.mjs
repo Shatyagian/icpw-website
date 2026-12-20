@@ -25,16 +25,9 @@ if (fs.existsSync(dbPath)) {
   source = JSON.parse(fs.readFileSync(dbPath, 'utf8'))
   console.log(`Sumber: ${dbPath} (${source.users?.length || 0} user, ${source.news?.length || 0} berita, ${source.messages?.length || 0} pesan)`)
 } else {
-  console.log('db.json tidak ditemukan — memakai data contoh (seed) + akun demo admin/icpw2026.')
+  console.log('db.json tidak ditemukan — memakai data contoh (seed). Akun admin dibuat lewat /register (verifikasi email).')
   source = {
-    users: [{
-      id: 'admin-demo',
-      name: 'Administrator ICPW',
-      username: 'admin',
-      passwordHash: await hashPassword('icpw2026'),
-      role: 'Admin',
-      createdAt: new Date().toISOString(),
-    }],
+    users: [],
     news: seedNews,
     messages: seedMessages,
     sessions: [],

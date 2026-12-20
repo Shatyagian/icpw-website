@@ -19,6 +19,8 @@ create table if not exists public.app_users (
   verified boolean not null default true,
   verification_token text,
   verification_expires bigint,
+  reset_token_hash text,
+  reset_expires bigint,
   created_at timestamptz not null default now()
 );
 

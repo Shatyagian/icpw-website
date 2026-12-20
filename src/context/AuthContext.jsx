@@ -55,6 +55,21 @@ export function AuthProvider({ children }) {
     return d
   }, [])
 
+  const forgotPassword = useCallback(async (identifier) => {
+    const d = await apiPost('/api/auth/forgot-password', { identifier })
+    return d
+  }, [])
+
+  const checkResetToken = useCallback(async (token) => {
+    const d = await apiGet(`/api/auth/reset-password?token=${encodeURIComponent(token)}`)
+    return d
+  }, [])
+
+  const resetPassword = useCallback(async ({ token, newPassword }) => {
+    const d = await apiPost('/api/auth/reset-password', { token, newPassword })
+    return d
+  }, [])
+
   const logout = useCallback(async () => {
     try { await apiPost('/api/auth/logout', {}) } catch (_) {}
     setUser(null); setError('')
@@ -79,7 +94,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, resendVerification, verifyEmailToken, error, setError, fetchUsers, createUser, deleteUser, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, resendVerification, verifyEmailToken, forgotPassword, checkResetToken, resetPassword, error, setError, fetchUsers, createUser, deleteUser, changePassword }}>
       {children}
     </AuthContext.Provider>
   )

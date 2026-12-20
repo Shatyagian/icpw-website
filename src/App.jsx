@@ -15,6 +15,8 @@ import Contact from './pages/Contact.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Login from './pages/admin/Login.jsx'
 import VerifyEmail from './pages/admin/VerifyEmail.jsx'
+import ForgotPassword from './pages/admin/ForgotPassword.jsx'
+import ResetPassword from './pages/admin/ResetPassword.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import NewsManage from './pages/admin/NewsManage.jsx'
 import NewsForm from './pages/admin/NewsForm.jsx'
@@ -79,6 +81,8 @@ function Shell() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/verify" element={<VerifyEmail />} />
+          <Route path="/lupa-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

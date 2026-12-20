@@ -22,8 +22,8 @@ Atau mode satu server (setelah `npm run build`): `npm run start` — frontend `d
 
 ## Akun Admin
 
-- Akun awal (demo): **admin** / **icpw2026** — dibuat otomatis saat server pertama kali jalan. Segera ganti password-nya di menu **Kelola Admin**, atau hapus akun demo setelah membuat akun Anda sendiri.
-- Buat akun sendiri: halaman **Login → Buat akun admin** (`/register`), atau lewat menu **Kelola Admin** di dashboard.
+- Buat akun lewat halaman **Login → Buat akun admin** (`/register`), atau lewat menu **Kelola Admin** di dashboard. Registrasi wajib verifikasi email sebelum bisa login.
+- Lupa password: klik **Lupa password?** di halaman login — tautan reset dikirim ke email terdaftar (berlaku 1 jam).
 - Password disimpan ter-hash (scrypt + salt) di server; sesi memakai cookie `httpOnly`.
 - Tambah/edit berita wajib login (route admin terproteksi).
 
@@ -56,6 +56,13 @@ Registrasi akun admin baru (via `/register` atau menu **Kelola Admin**) wajib ve
 4. **Database yang sudah berjalan**: jalankan `supabase/verify_email_migration.sql` sekali di SQL Editor (menambah kolom `email`, `verified`, `verification_token`, `verification_expires` di `app_users`). Admin lama otomatis dianggap terverifikasi.
 5. Alur: registrasi → email berisi tautan `/verify?token=...` (berlaku 48 jam) → klik → login. Bila email tidak sampai, tombol **Kirim Ulang Email Verifikasi** tersedia di halaman login dan register.
 6. Jika `BREVO_API_KEY` tidak diatur, registrasi publik ditolak dengan pesan jelas, dan admin yang dibuat lewat dashboard langsung aktif tanpa verifikasi.
+
+## Lupa Password
+
+- Halaman **/lupa-password**: user isi username atau email → server kirim tautan reset ke email terdaftar (berlaku 1 jam, sekali pakai).
+- Respon selalu generik (tidak membocorkan akun terdaftar). Throttle 1 email/menit per akun.
+- Setelah password baru disimpan: token dihapus, **semua sesi user dicabut** (wajib login ulang di semua perangkat).
+- Database lama: jalankan `supabase/reset_password_migration.sql` sekali (kolom `reset_token_hash`, `reset_expires`).
 
 > Catatan: di Vercel serverless, `db.json` lokal tidak persisten — pastikan `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` terisi agar akun/verifikasi tersimpan permanen.
 
