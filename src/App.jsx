@@ -14,6 +14,7 @@ import Activities from './pages/Activities.jsx'
 import Contact from './pages/Contact.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Login from './pages/admin/Login.jsx'
+import VerifyEmail from './pages/admin/VerifyEmail.jsx'
 import Dashboard from './pages/admin/Dashboard.jsx'
 import NewsManage from './pages/admin/NewsManage.jsx'
 import NewsForm from './pages/admin/NewsForm.jsx'
@@ -77,6 +78,7 @@ function Shell() {
           <Route path="/kontak" element={<Contact />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/verify" element={<VerifyEmail />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

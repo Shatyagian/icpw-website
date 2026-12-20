@@ -4,16 +4,21 @@ import { seedNews, seedMessages, CATEGORIES } from '../src/data/seed.js'
 import { hashPassword, verifyPassword } from './password.js'
 import { loadDB, saveDB, useSupabase, recordLoginHistory, getLoginHistory } from './store.js'
 import { notifyTelegram } from './notify.js'
+import { sendVerificationEmail, emailConfigured } from './email.js'
 
 const COOKIE_NAME = 'icpw_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const VERIFY_TOKEN_TTL_MS = 48 * 60 * 60 * 1000 // tautan verifikasi berlaku 48 jam
 
 const app = express()
 app.use(express.json({ limit: '1mb' }))
 
 const tokenHash = (t) => crypto.createHash('sha256').update(t).digest('hex')
 const slugify = (t) => String(t || '').toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-')
-const publicUser = (u) => u && ({ id: u.id, name: u.name, username: u.username, role: u.role, createdAt: u.createdAt })
+const publicUser = (u) => u && ({ id: u.id, name: u.name, username: u.username, email: u.email || '', role: u.role, verified: u.verified !== false, createdAt: u.createdAt })
+const appUrl = () => (process.env.APP_URL || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'localhost:5173'}`).replace(/\/$/, '')
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const verifyUrl = (t) => `${appUrl()}/verify?token=${t}`
 
 // ---------- data store (Supabase Postgres when SUPABASE_* env is set, else local JSON file) ----------
 const seedFactory = async () => ({
@@ -95,12 +100,17 @@ app.use('/api', async (req, res, next) => {
   }
 })
 
-function validateCredentials({ name, username, password }) {
+function validateCredentials({ name, username, password, email }) {
   if (!name || !String(name).trim()) return 'Nama wajib diisi.'
   if (!username || !/^[a-zA-Z0-9_.-]{4,30}$/.test(String(username).trim())) {
     return 'Username minimal 4 karakter dan hanya boleh huruf, angka, titik, garis bawah, atau strip.'
   }
   if (!password || String(password).length < 8) return 'Password minimal 8 karakter.'
+  if (email !== undefined) {
+    if (!String(email || '').trim() || !EMAIL_RE.test(String(email).trim())) {
+      return 'Alamat email wajib diisi dan formatnya valid.'
+    }
+  }
   return null
 }
 
@@ -137,26 +147,113 @@ async function createSession(req, res, user) {
 
 // ---------- auth ----------
 app.post('/api/auth/register', async (req, res) => {
-  const { name, username, password } = req.body || {}
-  const err = validateCredentials({ name, username, password })
+  const { name, username, password, email } = req.body || {}
+  const err = validateCredentials({ name, username, password, email })
   if (err) return res.status(400).json({ error: err })
   const uname = String(username).trim().toLowerCase()
+  const mail = String(email).trim().toLowerCase()
   if (db.users.some((u) => u.username.toLowerCase() === uname)) {
     await logHistory(req, 'register_failed', { name, username })
     return res.status(409).json({ error: 'Username sudah digunakan. Pilih username lain.' })
+  }
+  if (db.users.some((u) => (u.email || '').toLowerCase() === mail)) {
+    await logHistory(req, 'register_failed', { name, username, email: mail })
+    return res.status(409).json({ error: 'Email sudah terdaftar. Gunakan email lain atau login dengan akun yang sudah ada.' })
+  }
+  if (!emailConfigured()) {
+    return res.status(503).json({ error: 'Verifikasi email belum aktif di server (BREVO_API_KEY / BREVO_SENDER_EMAIL belum diatur). Hubungi pengelola website.' })
   }
   const user = {
     id: crypto.randomUUID(),
     name: String(name).trim(),
     username: String(username).trim(),
+    email: mail,
     passwordHash: await hashPassword(String(password)),
     role: 'Admin',
+    verified: false,
+    verificationToken: crypto.randomBytes(32).toString('hex'),
+    verificationExpires: Date.now() + VERIFY_TOKEN_TTL_MS,
     createdAt: new Date().toISOString(),
   }
   db.users.push(user)
-  await createSession(req, res, user)
-  await logHistory(req, 'register', user)
-  res.status(201).json({ user: publicUser(user) })
+  await saveDB(db)
+  await logHistory(req, 'register', publicUser(user))
+  try {
+    await sendVerificationEmail({
+      to: user.email,
+      toName: user.name,
+      verifyUrl: verifyUrl(user.verificationToken),
+      appUrl: appUrl(),
+    })
+    await logHistory(req, 'verification_email_sent', publicUser(user))
+  } catch (e) {
+    console.error('[ICPW] Kirim email verifikasi gagal:', e.message)
+    // Akun tetap tersimpan; user bisa minta kirim ulang dari halaman login.
+    return res.status(201).json({
+      user: publicUser(user),
+      needsVerification: true,
+      emailSent: false,
+      warning: `Akun dibuat, tetapi email verifikasi gagal dikirim (${e.message}). Gunakan tombol "Kirim ulang" di halaman login.`,
+    })
+  }
+  res.status(201).json({
+    user: null,
+    needsVerification: true,
+    emailSent: true,
+    message: `Akun berhasil dibuat. Cek email <strong>${user.email}</strong> untuk tautan verifikasi (berlaku 48 jam) sebelum login.`,
+  })
+})
+
+// Verifikasi akun lewat tautan dari email: /api/auth/verify?token=...
+app.get('/api/auth/verify', async (req, res) => {
+  const token = String(req.query.token || '')
+  if (!token) return res.status(400).json({ error: 'Token verifikasi tidak ada.' })
+  const user = db.users.find((u) => u.verificationToken && crypto.timingSafeEqual(
+    Buffer.from(tokenHash(u.verificationToken), 'hex'),
+    Buffer.from(tokenHash(token), 'hex'),
+  ))
+  if (!user) return res.status(400).json({ error: 'Tautan verifikasi tidak valid atau sudah pernah dipakai.' })
+  if (user.verified) return res.json({ ok: true, alreadyVerified: true, user: publicUser(user) })
+  if (Date.now() > Number(user.verificationExpires || 0)) {
+    return res.status(400).json({ error: 'Tautan verifikasi sudah kedaluwarsa. Minta kirim ulang email verifikasi.', expired: true })
+  }
+  user.verified = true
+  user.verificationToken = null
+  user.verificationExpires = null
+  await saveDB(db)
+  await logHistory(req, 'email_verified', publicUser(user))
+  res.json({ ok: true, user: publicUser(user) })
+})
+
+// Kirim ulang email verifikasi (dipakai saat token kedaluwarsa / email gagal terkirim).
+app.post('/api/auth/verify/resend', async (req, res) => {
+  const { username } = req.body || {}
+  const uname = String(username || '').trim().toLowerCase()
+  const user = db.users.find((u) => u.username.toLowerCase() === uname)
+  if (!user || !user.email) {
+    // Jangan bocorkan keberadaan akun; tetap balas sukses generik.
+    return res.json({ ok: true, message: 'Jika akun tersebut ada dan belum terverifikasi, email verifikasi telah dikirim.' })
+  }
+  if (user.verified) return res.json({ ok: true, alreadyVerified: true })
+  if (!emailConfigured()) {
+    return res.status(503).json({ error: 'Email belum dikonfigurasi di server. Hubungi pengelola website.' })
+  }
+  user.verificationToken = crypto.randomBytes(32).toString('hex')
+  user.verificationExpires = Date.now() + VERIFY_TOKEN_TTL_MS
+  await saveDB(db)
+  try {
+    await sendVerificationEmail({
+      to: user.email,
+      toName: user.name,
+      verifyUrl: verifyUrl(user.verificationToken),
+      appUrl: appUrl(),
+    })
+    await logHistory(req, 'verification_email_resent', publicUser(user))
+  } catch (e) {
+    console.error('[ICPW] Kirim ulang verifikasi gagal:', e.message)
+    return res.status(502).json({ error: `Gagal mengirim email: ${e.message}` })
+  }
+  res.json({ ok: true, message: 'Email verifikasi telah dikirim ulang. Cek kotak masuk Anda (termasuk folder spam).' })
 })
 
 app.post('/api/auth/login', async (req, res) => {
@@ -166,6 +263,14 @@ app.post('/api/auth/login', async (req, res) => {
   if (!ok) {
     await logHistory(req, 'login_failed', { username: String(username || ''), name: user?.name || '' })
     return res.status(401).json({ error: 'Username atau password salah.' })
+  }
+  if (user.verified === false) {
+    await logHistory(req, 'login_blocked_unverified', publicUser(user))
+    return res.status(403).json({
+      error: 'Akun Anda belum terverifikasi. Cek email Anda untuk tautan verifikasi.',
+      needsVerification: true,
+      username: user.username,
+    })
   }
   await createSession(req, res, user)
   await logHistory(req, 'login', user)
@@ -193,24 +298,50 @@ app.get('/api/admin/users', requireAuth, (req, res) => {
 })
 
 app.post('/api/admin/users', requireAuth, async (req, res) => {
-  const { name, username, password } = req.body || {}
-  const err = validateCredentials({ name, username, password })
+  const { name, username, password, email } = req.body || {}
+  const err = validateCredentials({ name, username, password, email })
   if (err) return res.status(400).json({ error: err })
   const uname = String(username).trim().toLowerCase()
+  const mail = String(email).trim().toLowerCase()
   if (db.users.some((u) => u.username.toLowerCase() === uname)) {
     return res.status(409).json({ error: 'Username sudah digunakan.' })
+  }
+  if (db.users.some((u) => (u.email || '').toLowerCase() === mail)) {
+    return res.status(409).json({ error: 'Email sudah dipakai akun lain.' })
   }
   const user = {
     id: crypto.randomUUID(),
     name: String(name).trim(),
     username: String(username).trim(),
+    email: mail,
     passwordHash: await hashPassword(String(password)),
     role: 'Admin',
+    verified: !emailConfigured(), // tanpa email terkonfigurasi tidak ada cara memverifikasi: langsung aktif
+    verificationToken: null,
+    verificationExpires: null,
     createdAt: new Date().toISOString(),
+  }
+  if (emailConfigured()) {
+    user.verificationToken = crypto.randomBytes(32).toString('hex')
+    user.verificationExpires = Date.now() + VERIFY_TOKEN_TTL_MS
   }
   db.users.push(user)
   await saveDB(db)
-  await logHistory(req, 'user_created', user)
+  await logHistory(req, 'user_created', publicUser(user))
+  if (emailConfigured()) {
+    try {
+      await sendVerificationEmail({
+        to: user.email,
+        toName: user.name,
+        verifyUrl: verifyUrl(user.verificationToken),
+        appUrl: appUrl(),
+      })
+      return res.status(201).json({ user: publicUser(user), emailSent: true, message: `Akun dibuat. Email verifikasi dikirim ke ${user.email}.` })
+    } catch (e) {
+      console.error('[ICPW] Email verifikasi (admin-created) gagal:', e.message)
+      return res.status(201).json({ user: publicUser(user), emailSent: false, warning: `Akun dibuat, tetapi email verifikasi gagal dikirim: ${e.message}` })
+    }
+  }
   res.status(201).json({ user: publicUser(user) })
 })
 

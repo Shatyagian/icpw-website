@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ShieldCheck, UserPlus, KeyRound, Trash2, Users as UsersIcon, CheckCircle2, AlertCircle } from 'lucide-react'
+import { ShieldCheck, UserPlus, KeyRound, Trash2, Users as UsersIcon, CheckCircle2, AlertCircle, Mail, MailCheck, MailX } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { formatDate } from '../../components/NewsCard.jsx'
 
@@ -10,7 +10,7 @@ export default function Users() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
-  const [newUser, setNewUser] = useState({ name: '', username: '', password: '' })
+  const [newUser, setNewUser] = useState({ name: '', username: '', email: '', password: '' })
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '', confirm: '' })
 
   const load = async () => {
@@ -20,16 +20,17 @@ export default function Users() {
   }
   useEffect(() => { load() }, []) // eslint-disable-line
 
-  const flash = (msg) => { setSuccess(msg); setError(''); setTimeout(() => setSuccess(''), 4000) }
+  const flash = (msg) => { setSuccess(msg); setError(''); setTimeout(() => setSuccess(''), 6000) }
 
   const submitCreate = async (e) => {
     e.preventDefault()
     setError('')
     try {
-      await createUser(newUser)
-      setNewUser({ name: '', username: '', password: '' })
+      const d = await createUser(newUser)
+      setNewUser({ name: '', username: '', email: '', password: '' })
       await load()
-      flash('Akun admin baru berhasil dibuat.')
+      if (d?.emailSent) flash(`Akun dibuat. Email verifikasi dikirim ke ${newUser.email}.`)
+      else flash(d?.warning || 'Akun admin baru berhasil dibuat.')
     } catch (err) { setError(err.message) }
   }
 
@@ -74,13 +75,19 @@ export default function Users() {
         {loading ? <p className="panel-empty">Memuat daftar admin…</p> : (
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Nama</th><th>Username</th><th>Role</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Dibuat</th><th>Aksi</th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td><strong>{u.name}</strong>{u.id === user?.id && <span className="tag"> Anda</span>}</td>
                     <td>@{u.username}</td>
+                    <td>{u.email ? <span className="email-cell">{u.email}</span> : <span className="muted-note">-</span>}</td>
                     <td><span className="tag">{u.role}</span></td>
+                    <td>
+                      {u.verified === false
+                        ? <span className="tag tag-warn"><MailX size={13} /> Belum verifikasi</span>
+                        : <span className="tag tag-ok"><MailCheck size={13} /> Terverifikasi</span>}
+                    </td>
                     <td>{u.createdAt ? formatDate(u.createdAt) : '-'}</td>
                     <td>
                       {u.id === user?.id ? (
@@ -107,10 +114,14 @@ export default function Users() {
             <label>Username
               <input value={newUser.username} onChange={(e) => setNewUser({ ...newUser, username: e.target.value })} placeholder="min. 4 karakter" required />
             </label>
+            <label>Email (untuk verifikasi)
+              <input type="email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} placeholder="nama@email.com" required />
+            </label>
             <label>Password awal (min. 8 karakter)
               <input type="password" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} autoComplete="new-password" required />
             </label>
             <button className="btn btn-red btn-sm" type="submit"><UserPlus size={16} /> Buat Akun Admin</button>
+            <p className="muted-note"><Mail size={13} /> Akun baru menerima email verifikasi dan baru bisa login setelah mengklik tautan tersebut.</p>
           </form>
         </section>
 

@@ -17,8 +17,28 @@ export const supabase = useSupabase
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   : null
 
-const userToRow = (u) => ({ id: u.id, name: u.name, username: u.username, password_hash: u.passwordHash, role: u.role || 'Admin', created_at: u.createdAt || new Date().toISOString() })
-const rowToUser = (r) => ({ id: r.id, name: r.name, username: r.username, passwordHash: r.password_hash, role: r.role, createdAt: r.created_at })
+const userToRow = (u) => ({
+  id: u.id, name: u.name, username: u.username,
+  email: u.email || '',
+  password_hash: u.passwordHash,
+  role: u.role || 'Admin',
+  verified: u.verified !== false,
+  verification_token: u.verificationToken || null,
+  verification_expires: u.verificationExpires || null,
+  created_at: u.createdAt || new Date().toISOString(),
+})
+const rowToUser = (r) => ({
+  id: r.id, name: r.name, username: r.username,
+  email: r.email || '',
+  passwordHash: r.password_hash,
+  role: r.role,
+  // Baris lama tanpa kolom verified (null) dianggap sudah terverifikasi;
+  // nilai eksplisit false = belum verifikasi.
+  verified: r.verified === null || r.verified === undefined ? true : Boolean(r.verified),
+  verificationToken: r.verification_token || null,
+  verificationExpires: r.verification_expires ? Number(r.verification_expires) : null,
+  createdAt: r.created_at,
+})
 const newsToRow = (n) => ({ id: n.id, title: n.title, slug: n.slug, category: n.category, excerpt: n.excerpt, content: n.content, author: n.author, date: n.date, image: n.image || '', status: n.status, featured: Boolean(n.featured) })
 const rowToNews = (r) => ({ ...r })
 const msgToRow = (m) => ({ id: m.id, name: m.name, email: m.email, subject: m.subject, message: m.message, date: m.date })
@@ -26,7 +46,8 @@ const msgToRow = (m) => ({ id: m.id, name: m.name, email: m.email, subject: m.su
 function missingTablesError(err) {
   return new Error(
     'Tabel Supabase belum dibuat atau tidak dapat diakses. ' +
-    'Jalankan supabase/schema.sql di Supabase Dashboard → SQL Editor, lalu mulai ulang server. ' +
+    'Jalankan supabase/schema.sql (database baru) atau supabase/verify_email_migration.sql (database lama) ' +
+    'di Supabase Dashboard → SQL Editor, lalu mulai ulang server. ' +
     `Detail: ${err?.message || err}`
   )
 }

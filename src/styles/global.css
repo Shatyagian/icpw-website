@@ -311,6 +311,12 @@ h1,h2,h3{line-height:1.25;color:var(--navy)}
 .cell-news strong{display:block;color:var(--navy);font-size:14.5px;line-height:1.4;margin-bottom:2px}
 .cell-news span{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .tag{background:var(--bg-alt);color:var(--navy);font-weight:800;font-size:12px;padding:4px 11px;border-radius:999px;white-space:nowrap}
+.tag.tag-ok{background:#E0F3E6;color:#137333;display:inline-flex;align-items:center;gap:4px}
+.tag.tag-warn{background:#FDECEC;color:#A50E1F;display:inline-flex;align-items:center;gap:4px}
+.email-cell{font-size:13px;color:var(--muted);word-break:break-all}
+.verify-actions{display:grid;gap:12px;margin-top:20px}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .status-pill{font-weight:800;font-size:12px;padding:5px 12px;border-radius:999px;white-space:nowrap}
 .status-pill.published{background:#E0F3E6;color:#137333}
 .status-pill.draft{background:#FEF3D8;color:#8A6D00}

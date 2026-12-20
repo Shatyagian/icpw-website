@@ -23,20 +23,36 @@ export function AuthProvider({ children }) {
       setUser(d.user); setError('')
       return true
     } catch (e) {
+      if (e?.status === 403 && e?.needsVerification) {
+        // Tandai agar halaman login menawarkan kirim ulang email verifikasi.
+        setError(e.message || 'Akun Anda belum terverifikasi.')
+        return 'needs-verification'
+      }
       setError(e.message || 'Gagal login.')
       return false
     }
   }, [])
 
-  const register = useCallback(async ({ name, username, password }) => {
+  const register = useCallback(async ({ name, username, password, email }) => {
     try {
-      const d = await apiPost('/api/auth/register', { name, username, password })
-      setUser(d.user); setError('')
-      return true
+      const d = await apiPost('/api/auth/register', { name, username, password, email })
+      setError('')
+      // Akun baru tidak auto-login — harus verifikasi email dulu.
+      return { needsVerification: d.needsVerification !== false, message: d.message, warning: d.warning, email }
     } catch (e) {
       setError(e.message || 'Gagal membuat akun.')
-      return false
+      return null
     }
+  }, [])
+
+  const resendVerification = useCallback(async (username) => {
+    const d = await apiPost('/api/auth/verify/resend', { username })
+    return d
+  }, [])
+
+  const verifyEmailToken = useCallback(async (token) => {
+    const d = await apiGet(`/api/auth/verify?token=${encodeURIComponent(token)}`)
+    return d
   }, [])
 
   const logout = useCallback(async () => {
@@ -51,7 +67,7 @@ export function AuthProvider({ children }) {
 
   const createUser = useCallback(async (payload) => {
     const d = await apiPost('/api/admin/users', payload)
-    return d.user
+    return d
   }, [])
 
   const deleteUser = useCallback(async (id) => {
@@ -63,7 +79,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, error, setError, fetchUsers, createUser, deleteUser, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, resendVerification, verifyEmailToken, error, setError, fetchUsers, createUser, deleteUser, changePassword }}>
       {children}
     </AuthContext.Provider>
   )

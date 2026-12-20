@@ -1,29 +1,69 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ShieldCheck, User, Lock, UserPlus, AlertCircle, Eye, EyeOff, IdCard } from 'lucide-react'
+import { ShieldCheck, User, Lock, UserPlus, AlertCircle, Eye, EyeOff, IdCard, Mail, CheckCircle2, Send } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function Register() {
-  const [form, setForm] = useState({ name: '', username: '', password: '', confirm: '' })
+  const [form, setForm] = useState({ name: '', username: '', email: '', password: '', confirm: '' })
   const [show, setShow] = useState(false)
   const [localError, setLocalError] = useState('')
+  const [done, setDone] = useState(null) // { message, warning } setelah akun dibuat
+  const [resendMsg, setResendMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const { register, error, setError, user } = useAuth()
+  const [resending, setResending] = useState(false)
+  const { register, resendVerification, error, setError } = useAuth()
   const navigate = useNavigate()
 
-  useEffect(() => { if (user) navigate('/admin', { replace: true }) }, [user, navigate])
+  useEffect(() => { setError('') }, []) // eslint-disable-line
 
-  const set = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setLocalError(''); setError('') }
+  const set = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setLocalError(''); setError(''); setResendMsg('') }
 
   const submit = async (e) => {
     e.preventDefault()
     if (form.password.length < 8) { setLocalError('Password minimal 8 karakter.'); return }
     if (form.password !== form.confirm) { setLocalError('Konfirmasi password tidak cocok.'); return }
     setBusy(true)
-    const ok = await register({ name: form.name, username: form.username, password: form.password })
+    const result = await register({ name: form.name, username: form.username, email: form.email, password: form.password })
     setBusy(false)
-    if (ok) navigate('/admin', { replace: true })
+    if (result) setDone(result)
+  }
+
+  const resend = async () => {
+    setResending(true); setResendMsg(''); setError('')
+    try {
+      const d = await resendVerification(form.username)
+      setResendMsg(d?.message || 'Email verifikasi telah dikirim ulang.')
+    } catch (e) {
+      setError(e.message || 'Gagal mengirim ulang email.')
+    }
+    setResending(false)
+  }
+
+  if (done) {
+    return (
+      <section className="login-section">
+        <div className="login-card">
+          <Logo />
+          <div className="login-head">
+            <span className="feature-icon"><Mail /></span>
+            <h1>Cek Email Anda</h1>
+            <p>{done.message || 'Akun berhasil dibuat. Buka tautan verifikasi yang kami kirim ke email Anda sebelum login.'}</p>
+          </div>
+          {done.warning && <p className="alert error"><AlertCircle size={16} /> {done.warning}</p>}
+          {resendMsg && <p className="alert success"><CheckCircle2 size={16} /> {resendMsg}</p>}
+          <div className="verify-actions">
+            <button className="btn btn-outline btn-block" onClick={resend} disabled={resending}>
+              <Send size={16} /> {resending ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
+            </button>
+            <button className="btn btn-red btn-block" onClick={() => navigate('/login', { state: { message: 'Akun sudah dibuat — verifikasi email Anda dulu sebelum login.' } })}>
+              Ke Halaman Login
+            </button>
+          </div>
+          <p className="demo-note">Tautan verifikasi berlaku <strong>48 jam</strong>. Cek juga folder <strong>spam/promosi</strong> bila email tidak muncul di kotak masuk.</p>
+        </div>
+      </section>
+    )
   }
 
   return (
@@ -33,7 +73,7 @@ export default function Register() {
         <div className="login-head">
           <span className="feature-icon"><ShieldCheck /></span>
           <h1>Buat Akun Admin</h1>
-          <p>Buat login & password Anda sendiri untuk mengelola berita ICPW.</p>
+          <p>Buat login & password Anda sendiri untuk mengelola berita ICPW. Email harus diverifikasi sebelum bisa masuk.</p>
         </div>
         {(localError || error) && <p className="alert error"><AlertCircle size={16} /> {localError || error}</p>}
         <form onSubmit={submit} className="login-form">
@@ -44,6 +84,10 @@ export default function Register() {
             <span className="input-icon"><User size={17} /><input value={form.username} onChange={set('username')} autoComplete="username" placeholder="mis. budi_redaksi" required /></span>
             <small className="field-hint">Minimal 4 karakter: huruf, angka, titik, underscore, atau strip.</small>
           </label>
+          <label>Email (untuk verifikasi)
+            <span className="input-icon"><Mail size={17} /><input type="email" value={form.email} onChange={set('email')} autoComplete="email" placeholder="nama@email.com" required /></span>
+            <small className="field-hint">Tautan verifikasi akan dikirim ke email ini.</small>
+          </label>
           <label>Password baru
             <span className="input-icon"><Lock size={17} /><input type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} autoComplete="new-password" placeholder="Minimal 8 karakter" required />
               <button type="button" className="eye-btn" onClick={() => setShow(!show)} aria-label="Tampilkan sandi">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
@@ -52,7 +96,7 @@ export default function Register() {
           <label>Konfirmasi password
             <input type={show ? 'text' : 'password'} value={form.confirm} onChange={set('confirm')} autoComplete="new-password" placeholder="Ulangi password baru" required />
           </label>
-          <button className="btn btn-red btn-block" type="submit" disabled={busy}><UserPlus size={18} /> {busy ? 'Membuat akun…' : 'Buat Akun & Masuk'}</button>
+          <button className="btn btn-red btn-block" type="submit" disabled={busy}><UserPlus size={18} /> {busy ? 'Membuat akun…' : 'Buat Akun'}</button>
         </form>
         <p className="auth-switch">Sudah punya akun? <Link to="/login">Login di sini</Link></p>
         <p className="demo-note">Password disimpan ter-hash di server — tidak disimpan di browser. Gunakan password yang kuat dan jangan dibagikan.</p>

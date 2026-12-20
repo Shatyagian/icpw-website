@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Shield, User, Lock, LogIn, AlertCircle, Eye, EyeOff, Info } from 'lucide-react'
+import { Shield, User, Lock, LogIn, AlertCircle, Eye, EyeOff, Info, Send, CheckCircle2 } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
@@ -9,7 +9,10 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
-  const { login, error, setError, user } = useAuth()
+  const [needsVerification, setNeedsVerification] = useState(false)
+  const [resendMsg, setResendMsg] = useState('')
+  const [resending, setResending] = useState(false)
+  const { login, resendVerification, error, setError, user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = location.state?.from?.pathname || '/admin'
@@ -19,10 +22,22 @@ export default function Login() {
 
   const submit = async (e) => {
     e.preventDefault()
-    setBusy(true)
+    setBusy(true); setNeedsVerification(false); setResendMsg('')
     const ok = await login(username, password)
     setBusy(false)
-    if (ok) navigate(from, { replace: true })
+    if (ok === 'needs-verification') setNeedsVerification(true)
+    else if (ok) navigate(from, { replace: true })
+  }
+
+  const resend = async () => {
+    setResending(true); setResendMsg(''); setError('')
+    try {
+      const d = await resendVerification(username)
+      setResendMsg(d?.message || 'Email verifikasi telah dikirim ulang.')
+    } catch (e) {
+      setError(e.message || 'Gagal mengirim ulang email.')
+    }
+    setResending(false)
   }
 
   return (
@@ -36,6 +51,10 @@ export default function Login() {
         </div>
         {notice && <p className="alert info"><Info size={16} /> {notice}</p>}
         {error && <p className="alert error"><AlertCircle size={16} /> {error}</p>}
+        {needsVerification && !error && (
+          <div className="alert error"><AlertCircle size={16} /> Akun Anda belum terverifikasi.</div>
+        )}
+        {resendMsg && <p className="alert success"><CheckCircle2 size={16} /> {resendMsg}</p>}
         <form onSubmit={submit} className="login-form">
           <label>Username
             <span className="input-icon"><User size={17} /><input value={username} onChange={(e) => { setUsername(e.target.value); setError('') }} autoComplete="username" required autoFocus /></span>
@@ -47,6 +66,11 @@ export default function Login() {
           </label>
           <button className="btn btn-red btn-block" type="submit" disabled={busy}><LogIn size={18} /> {busy ? 'Memproses…' : 'Masuk Dashboard'}</button>
         </form>
+        {(needsVerification || resendMsg) && (
+          <button className="btn btn-outline btn-block" style={{ marginTop: 12 }} onClick={resend} disabled={resending || !username.trim()}>
+            <Send size={16} /> {resending ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
+          </button>
+        )}
         <p className="demo-note">
           Akun awal demo: <code>admin</code> / <code>icpw2026</code> — segera buat akun Anda sendiri, lalu ganti/hapus akun demo di menu Kelola Admin.<br />
           Data akun disimpan di server (ter-hash), bukan di browser.

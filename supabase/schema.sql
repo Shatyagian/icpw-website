@@ -13,8 +13,12 @@ create table if not exists public.app_users (
   id text primary key,
   name text not null,
   username text unique not null,
+  email text not null default '',
   password_hash text not null,
   role text not null default 'Admin',
+  verified boolean not null default true,
+  verification_token text,
+  verification_expires bigint,
   created_at timestamptz not null default now()
 );
 
@@ -48,6 +52,7 @@ create table if not exists public.messages (
 );
 
 create index if not exists app_users_username_idx on public.app_users (lower(username));
+create index if not exists app_users_email_idx on public.app_users (lower(email));
 create index if not exists news_slug_idx on public.news (slug);
 create index if not exists news_status_idx on public.news (status);
 

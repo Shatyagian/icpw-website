@@ -9,6 +9,8 @@ export async function api(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data?.error || `Permintaan gagal (${res.status}). Pastikan server API berjalan (npm run server).`)
     err.status = res.status
+    err.needsVerification = Boolean(data?.needsVerification)
+    err.expired = Boolean(data?.expired)
     throw err
   }
   return data
