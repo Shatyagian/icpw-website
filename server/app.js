@@ -102,10 +102,8 @@ function validateCredentials({ name, username, password, email }) {
     return 'Username minimal 4 karakter dan hanya boleh huruf, angka, titik, garis bawah, atau strip.'
   }
   if (!password || String(password).length < 8) return 'Password minimal 8 karakter.'
-  if (email !== undefined) {
-    if (!String(email || '').trim() || !EMAIL_RE.test(String(email).trim())) {
-      return 'Alamat email wajib diisi dan formatnya valid.'
-    }
+  if (!String(email || '').trim() || !EMAIL_RE.test(String(email).trim())) {
+    return 'Alamat email wajib diisi dan formatnya valid.'
   }
   return null
 }
@@ -159,6 +157,7 @@ app.post('/api/auth/register', async (req, res) => {
   if (!emailConfigured()) {
     return res.status(503).json({ error: 'Verifikasi email belum aktif di server (BREVO_API_KEY / BREVO_SENDER_EMAIL belum diatur). Hubungi pengelola website.' })
   }
+  const rawVerificationToken = crypto.randomBytes(32).toString('hex')
   const user = {
     id: crypto.randomUUID(),
     name: String(name).trim(),
@@ -167,7 +166,7 @@ app.post('/api/auth/register', async (req, res) => {
     passwordHash: await hashPassword(String(password)),
     role: 'Admin',
     verified: false,
-    verificationToken: crypto.randomBytes(32).toString('hex'),
+    verificationToken: tokenHash(rawVerificationToken),
     verificationExpires: Date.now() + VERIFY_TOKEN_TTL_MS,
     createdAt: new Date().toISOString(),
   }
@@ -178,7 +177,7 @@ app.post('/api/auth/register', async (req, res) => {
     await sendVerificationEmail({
       to: user.email,
       toName: user.name,
-      verifyUrl: verifyUrl(user.verificationToken),
+      verifyUrl: verifyUrl(rawVerificationToken),
       appUrl: appUrl(),
     })
     await logHistory(req, 'verification_email_sent', publicUser(user))
@@ -204,8 +203,8 @@ app.post('/api/auth/register', async (req, res) => {
 app.get('/api/auth/verify', async (req, res) => {
   const token = String(req.query.token || '')
   if (!token) return res.status(400).json({ error: 'Token verifikasi tidak ada.' })
-  const user = db.users.find((u) => u.verificationToken && crypto.timingSafeEqual(
-    Buffer.from(tokenHash(u.verificationToken), 'hex'),
+  const user = db.users.find((u) => /^[a-f0-9]{64}$/.test(u.verificationToken || '') && crypto.timingSafeEqual(
+    Buffer.from(u.verificationToken, 'hex'),
     Buffer.from(tokenHash(token), 'hex'),
   ))
   if (!user) return res.status(400).json({ error: 'Tautan verifikasi tidak valid atau sudah pernah dipakai.' })
@@ -234,14 +233,15 @@ app.post('/api/auth/verify/resend', async (req, res) => {
   if (!emailConfigured()) {
     return res.status(503).json({ error: 'Email belum dikonfigurasi di server. Hubungi pengelola website.' })
   }
-  user.verificationToken = crypto.randomBytes(32).toString('hex')
+  const rawVerificationToken = crypto.randomBytes(32).toString('hex')
+  user.verificationToken = tokenHash(rawVerificationToken)
   user.verificationExpires = Date.now() + VERIFY_TOKEN_TTL_MS
   await saveDB(db)
   try {
     await sendVerificationEmail({
       to: user.email,
       toName: user.name,
-      verifyUrl: verifyUrl(user.verificationToken),
+      verifyUrl: verifyUrl(rawVerificationToken),
       appUrl: appUrl(),
     })
     await logHistory(req, 'verification_email_resent', publicUser(user))
@@ -398,8 +398,10 @@ app.post('/api/admin/users', requireAuth, async (req, res) => {
     verificationExpires: null,
     createdAt: new Date().toISOString(),
   }
+  let rawVerificationToken = null
   if (emailConfigured()) {
-    user.verificationToken = crypto.randomBytes(32).toString('hex')
+    rawVerificationToken = crypto.randomBytes(32).toString('hex')
+    user.verificationToken = tokenHash(rawVerificationToken)
     user.verificationExpires = Date.now() + VERIFY_TOKEN_TTL_MS
   }
   db.users.push(user)
@@ -410,7 +412,7 @@ app.post('/api/admin/users', requireAuth, async (req, res) => {
       await sendVerificationEmail({
         to: user.email,
         toName: user.name,
-        verifyUrl: verifyUrl(user.verificationToken),
+        verifyUrl: verifyUrl(rawVerificationToken),
         appUrl: appUrl(),
       })
       return res.status(201).json({ user: publicUser(user), emailSent: true, message: `Akun dibuat. Email verifikasi dikirim ke ${user.email}.` })
