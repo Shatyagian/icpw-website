@@ -56,6 +56,17 @@ function missingTablesError(err) {
   )
 }
 
+const SNAPSHOT = Symbol('snapshot')
+function takeSnapshot(db) {
+  db[SNAPSHOT] = {
+    users: new Set(db.users.map((u) => u.id)),
+    news: new Set(db.news.map((n) => n.id)),
+    messages: new Set(db.messages.map((m) => m.id)),
+    sessions: new Set(db.sessions.map((s) => s.tokenHash)),
+  }
+  return db
+}
+
 async function loadFromSupabase(seedFactory) {
   const [usersRes, newsRes, messagesRes, sessionsRes] = await Promise.all([
     supabase.from('app_users').select('*'),
@@ -76,29 +87,41 @@ async function loadFromSupabase(seedFactory) {
     db = await seedFactory()
     await saveToSupabase(db)
   }
-  return db
+  return takeSnapshot(db)
 }
 
 async function saveToSupabase(db) {
-  // Small dataset: full replace keeps the in-memory cache and DB consistent.
-  const ops = []
-  ops.push(supabase.from('app_sessions').delete().neq('token_hash', '__none__'))
-  ops.push(supabase.from('news').delete().neq('id', '__none__'))
-  ops.push(supabase.from('messages').delete().neq('id', '__none__'))
-  ops.push(supabase.from('app_users').delete().neq('id', '__none__'))
-  for (const op of ops) {
-    const { error } = await op
-    if (error) throw missingTablesError(error)
-  }
-  const inserts = []
-  if (db.users.length) inserts.push(supabase.from('app_users').insert(db.users.map(userToRow)))
-  if (db.news.length) inserts.push(supabase.from('news').insert(db.news.map(newsToRow)))
-  if (db.messages.length) inserts.push(supabase.from('messages').insert(db.messages.map(msgToRow)))
-  if (db.sessions.length) inserts.push(supabase.from('app_sessions').insert(db.sessions.map((s) => ({ token_hash: s.tokenHash, user_id: s.userId, expires_at: s.expiresAt }))))
-  for (const op of inserts) {
+  // Diff-based sync: upsert current rows and delete only rows that were present
+  // in the snapshot taken at load time but are now gone (intentional deletions).
+  // Rows added concurrently by other requests/instances are never wiped.
+  const snap = db[SNAPSHOT] || { users: new Set(), news: new Set(), messages: new Set(), sessions: new Set() }
+  const gone = (snapSet, currentIds) => [...snapSet].filter((id) => !currentIds.has(id))
+
+  const upserts = []
+  if (db.users.length) upserts.push(supabase.from('app_users').upsert(db.users.map(userToRow), { onConflict: 'id' }))
+  if (db.news.length) upserts.push(supabase.from('news').upsert(db.news.map(newsToRow), { onConflict: 'id' }))
+  if (db.messages.length) upserts.push(supabase.from('messages').upsert(db.messages.map(msgToRow), { onConflict: 'id' }))
+  if (db.sessions.length) upserts.push(supabase.from('app_sessions').upsert(db.sessions.map((s) => ({ token_hash: s.tokenHash, user_id: s.userId, expires_at: s.expiresAt })), { onConflict: 'token_hash' }))
+  for (const op of upserts) {
     const { error } = await op
     if (error) throw new Error(`Gagal menyimpan ke Supabase: ${error.message}`)
   }
+
+  const deletions = []
+  const goneSessions = gone(snap.sessions, new Set(db.sessions.map((s) => s.tokenHash)))
+  if (goneSessions.length) deletions.push(supabase.from('app_sessions').delete().in('token_hash', goneSessions))
+  const goneNews = gone(snap.news, new Set(db.news.map((n) => n.id)))
+  if (goneNews.length) deletions.push(supabase.from('news').delete().in('id', goneNews))
+  const goneMessages = gone(snap.messages, new Set(db.messages.map((m) => m.id)))
+  if (goneMessages.length) deletions.push(supabase.from('messages').delete().in('id', goneMessages))
+  const goneUsers = gone(snap.users, new Set(db.users.map((u) => u.id)))
+  if (goneUsers.length) deletions.push(supabase.from('app_users').delete().in('id', goneUsers))
+  for (const op of deletions) {
+    const { error } = await op
+    if (error) throw new Error(`Gagal menghapus dari Supabase: ${error.message}`)
+  }
+
+  takeSnapshot(db)
 }
 
 let fileDbCache = null
