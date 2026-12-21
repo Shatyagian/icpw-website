@@ -155,7 +155,7 @@ app.post('/api/auth/register', async (req, res) => {
     return res.status(409).json({ error: 'Email sudah terdaftar. Gunakan email lain atau login dengan akun yang sudah ada.' })
   }
   if (!emailConfigured()) {
-    return res.status(503).json({ error: 'Verifikasi email belum aktif di server (BREVO_API_KEY / BREVO_SENDER_EMAIL belum diatur). Hubungi pengelola website.' })
+    return res.status(503).json({ error: 'Verifikasi email belum aktif di server (RESEND_API_KEY belum diatur). Hubungi pengelola website.' })
   }
   const rawVerificationToken = crypto.randomBytes(32).toString('hex')
   const user = {

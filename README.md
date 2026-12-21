@@ -38,24 +38,23 @@ Atau mode satu server (setelah `npm run build`): `npm run start` — frontend `d
   TELEGRAM_CHAT_ID=<chat id Anda>
   ```
 
-## Verifikasi Email (Brevo)
+## Verifikasi Email (Resend)
 
 Registrasi akun admin baru (via `/register` atau menu **Kelola Admin**) wajib verifikasi email sebelum bisa login:
 
-1. Punya API key Brevo (gratis 300 email/hari): Brevo Dashboard → **SMTP & API** → **API Keys**.
-2. Verifikasi alamat/domain pengirim di Brevo → **Senders & IP** → **Senders** (mis. `icpw@domain-anda.com`).
+1. Punya API key Resend (scope *Sending access*): Resend Dashboard → **API Keys**.
+2. Tanpa domain terverifikasi, kirim dari `onboarding@resend.dev` — hanya bisa ke email pemilik akun Resend. Untuk penerima bebas, verifikasi domain di Resend (record DNS di dashboard domain Anda).
 3. Isi di `.env` lokal **dan** Vercel → Settings → Environment Variables:
 
   ```
-  BREVO_API_KEY=xkeysib-...
-  BREVO_SENDER_NAME=ICPW
-  BREVO_SENDER_EMAIL=icpw@domain-anda.com
+  RESEND_API_KEY=re_...
+  EMAIL_FROM=ICPW <onboarding@resend.dev>
   APP_URL=https://icpw.vercel.app
   ```
 
 4. **Database yang sudah berjalan**: jalankan `supabase/verify_email_migration.sql` sekali di SQL Editor (menambah kolom `email`, `verified`, `verification_token`, `verification_expires` di `app_users`). Admin lama otomatis dianggap terverifikasi.
 5. Alur: registrasi → email berisi tautan `/verify?token=...` (berlaku 48 jam) → klik → login. Bila email tidak sampai, tombol **Kirim Ulang Email Verifikasi** tersedia di halaman login dan register.
-6. Jika `BREVO_API_KEY` tidak diatur, registrasi publik ditolak dengan pesan jelas, dan admin yang dibuat lewat dashboard langsung aktif tanpa verifikasi.
+6. Jika `RESEND_API_KEY` tidak diatur, registrasi publik ditolak dengan pesan jelas, dan admin yang dibuat lewat dashboard langsung aktif tanpa verifikasi.
 
 ## Lupa Password
 
@@ -76,5 +75,5 @@ Registrasi akun admin baru (via `/register` atau menu **Kelola Admin**) wajib ve
 - Beranda patriotik, Tentang, Berita, Detail Berita, Kegiatan & Galeri, Kontak
 - Kategori berita: **Berita Utama**, **Kegiatan**, **Opini**
 - Admin CMS: dashboard, tambah/edit/hapus berita, draft/publish, pesan masuk, kelola admin, riwayat login
-- Verifikasi email registrasi via Brevo (akun baru wajib verifikasi sebelum login)
+- Verifikasi email registrasi via Resend (akun baru wajib verifikasi sebelum login)
 - Pencarian & filter kategori berita

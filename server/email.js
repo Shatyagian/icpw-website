@@ -1,38 +1,37 @@
 import './env.js'
 
 /**
- * Pengiriman email via Brevo (Sendinblue) REST API.
- * Butuh env: BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME (opsional).
+ * Pengiriman email via Resend REST API.
+ * Butuh env: RESEND_API_KEY (scope sending), EMAIL_FROM (opsional,
+ * default "ICPW <onboarding@resend.dev>" — mode uji tanpa domain,
+ * hanya bisa mengirim ke email pemilik akun Resend).
  * Semua fungsi gagal dengan throw agar caller bisa memutuskan (tidak pernah menelan error).
  */
-const BREVO_API = 'https://api.brevo.com/v3/'
+const RESEND_API = 'https://api.resend.com/emails'
 
-export const emailConfigured = () =>
-  Boolean(process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL)
+export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY)
 
 async function sendEmail({ to, toName, subject, html, text }) {
   if (!emailConfigured()) {
-    throw new Error('Email belum dikonfigurasi: isi BREVO_API_KEY dan BREVO_SENDER_EMAIL di .env / environment variables.')
+    throw new Error('Email belum dikonfigurasi: isi RESEND_API_KEY di .env / environment variables.')
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to || ''))) {
+  const recipient = String(to || '').trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
     throw new Error('Alamat email penerima tidak valid.')
   }
-  const res = await fetch(`${BREVO_API}smtp/email`, {
+  const name = String(toName || '').trim()
+  const res = await fetch(RESEND_API, {
     method: 'POST',
     headers: {
-      'api-key': process.env.BREVO_API_KEY,
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
       'Content-Type': 'application/json',
-      Accept: 'application/json',
     },
     body: JSON.stringify({
-      sender: {
-        name: process.env.BREVO_SENDER_NAME || 'ICPW',
-        email: process.env.BREVO_SENDER_EMAIL,
-      },
-      to: [{ email: String(to).trim(), name: String(toName || '').trim() || undefined }],
+      from: process.env.EMAIL_FROM || 'ICPW <onboarding@resend.dev>',
+      to: [name ? `${name} <${recipient}>` : recipient],
       subject,
-      htmlContent: html,
-      textContent: text,
+      html,
+      text,
     }),
     signal: AbortSignal.timeout(10000),
   })
@@ -40,9 +39,9 @@ async function sendEmail({ to, toName, subject, html, text }) {
     let detail = ''
     try {
       const body = await res.json()
-      detail = body?.message || body?.code || JSON.stringify(body)
+      detail = body?.message || body?.name || ''
     } catch (_) { /* body bukan JSON */ }
-    throw new Error(`Brevo HTTP ${res.status}${detail ? `: ${detail}` : ''}`)
+    throw new Error(`Resend HTTP ${res.status}${detail ? `: ${detail}` : ''}`)
   }
   return true
 }
