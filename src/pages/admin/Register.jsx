@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ShieldCheck, User, Lock, UserPlus, AlertCircle, Eye, EyeOff, IdCard, Mail, CheckCircle2, Send } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
+import AsyncButton from '../../components/AsyncButton.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function Register() {
@@ -21,15 +22,20 @@ export default function Register() {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
     if (form.password.length < 8) { setLocalError('Password minimal 8 karakter.'); return }
     if (form.password !== form.confirm) { setLocalError('Konfirmasi password tidak cocok.'); return }
     setBusy(true)
-    const result = await register({ name: form.name, username: form.username, email: form.email, password: form.password })
-    setBusy(false)
-    if (result) setDone(result)
+    try {
+      const result = await register({ name: form.name, username: form.username, email: form.email, password: form.password })
+      if (result) setDone(result)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const resend = async () => {
+    if (resending) return
     setResending(true); setResendMsg(''); setError('')
     try {
       const d = await resendVerification(form.username)
@@ -53,9 +59,7 @@ export default function Register() {
           {done.warning && <p className="alert error"><AlertCircle size={16} /> {done.warning}</p>}
           {resendMsg && <p className="alert success"><CheckCircle2 size={16} /> {resendMsg}</p>}
           <div className="verify-actions">
-            <button className="btn btn-outline btn-block" onClick={resend} disabled={resending}>
-              <Send size={16} /> {resending ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
-            </button>
+            <AsyncButton type="button" className="btn-outline btn-block" onClick={resend} busy={resending} loadingLabel="Mengirim…" icon={<Send size={16} />}>Kirim Ulang Email Verifikasi</AsyncButton>
             <button className="btn btn-red btn-block" onClick={() => navigate('/login', { state: { message: 'Akun sudah dibuat — verifikasi email Anda dulu sebelum login.' } })}>
               Ke Halaman Login
             </button>
@@ -96,7 +100,7 @@ export default function Register() {
           <label>Konfirmasi password
             <input type={show ? 'text' : 'password'} value={form.confirm} onChange={set('confirm')} autoComplete="new-password" placeholder="Ulangi password baru" required />
           </label>
-          <button className="btn btn-red btn-block" type="submit" disabled={busy}><UserPlus size={18} /> {busy ? 'Membuat akun…' : 'Buat Akun'}</button>
+          <AsyncButton type="submit" className="btn-red btn-block" busy={busy} loadingLabel="Membuat akun…" icon={<UserPlus size={18} />}>Buat Akun</AsyncButton>
         </form>
         <p className="auth-switch">Sudah punya akun? <Link to="/login">Login di sini</Link></p>
         <p className="demo-note">Password disimpan ter-hash di server — tidak disimpan di browser. Gunakan password yang kuat dan jangan dibagikan.</p>

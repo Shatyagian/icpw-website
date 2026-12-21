@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Menu, X, Shield, LogOut, LayoutDashboard } from 'lucide-react'
+import { Menu, X, Shield, LogOut, LayoutDashboard, Loader2 } from 'lucide-react'
 import Logo from './Logo.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 
@@ -14,7 +14,7 @@ const links = [
 
 export default function Navbar() {
   const [open, setOpen] = useState(false)
-  const { user, logout } = useAuth()
+  const { user, loading, logout } = useAuth()
   const navigate = useNavigate()
 
   const handleLogout = () => { logout(); setOpen(false); navigate('/') }
@@ -34,7 +34,11 @@ export default function Navbar() {
               {l.label}
             </NavLink>
           ))}
-          {user ? (
+          {loading ? (
+            <span className="btn btn-outline-light btn-sm" aria-busy="true" aria-label="Memuat status login">
+              <Loader2 size={16} className="spin" /> Memuat…
+            </span>
+          ) : user ? (
             <>
               <Link to="/admin" className="btn btn-gold btn-sm" onClick={() => setOpen(false)}>
                 <LayoutDashboard size={16} /> Dashboard

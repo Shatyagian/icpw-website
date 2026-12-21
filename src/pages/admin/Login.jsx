@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Shield, User, Lock, LogIn, AlertCircle, Eye, EyeOff, Info, Send, CheckCircle2 } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
+import AsyncButton from '../../components/AsyncButton.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function Login() {
@@ -9,6 +10,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [succeeded, setSucceeded] = useState(false)
   const [needsVerification, setNeedsVerification] = useState(false)
   const [resendMsg, setResendMsg] = useState('')
   const [resending, setResending] = useState(false)
@@ -18,18 +20,28 @@ export default function Login() {
   const from = location.state?.from?.pathname || '/admin'
   const notice = location.state?.message || ''
 
-  useEffect(() => { if (user) navigate(from, { replace: true }) }, [user, from, navigate])
+  useEffect(() => {
+    if (!user) return
+    if (!succeeded) { navigate(from, { replace: true }); return }
+    const t = setTimeout(() => navigate(from, { replace: true }), 650)
+    return () => clearTimeout(t)
+  }, [user, succeeded, from, navigate])
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy || succeeded) return
     setBusy(true); setNeedsVerification(false); setResendMsg('')
     const ok = await login(username, password)
+    if (ok === true) {
+      setSucceeded(true) // tombol menampilkan "Berhasil!" sesaat, lalu effect di atas mengalihkan
+      return
+    }
     setBusy(false)
     if (ok === 'needs-verification') setNeedsVerification(true)
-    else if (ok) navigate(from, { replace: true })
   }
 
   const resend = async () => {
+    if (resending) return
     setResending(true); setResendMsg(''); setError('')
     try {
       const d = await resendVerification(username)
@@ -64,13 +76,11 @@ export default function Login() {
               <button type="button" className="eye-btn" onClick={() => setShow(!show)} aria-label="Tampilkan sandi">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button>
             </span>
           </label>
-          <button className="btn btn-red btn-block" type="submit" disabled={busy}><LogIn size={18} /> {busy ? 'Memproses…' : 'Masuk Dashboard'}</button>
+          <AsyncButton type="submit" className="btn-red btn-block" busy={busy} success={succeeded} loadingLabel="Memproses…" successLabel="Berhasil! Mengalihkan…" icon={<LogIn size={18} />}>Masuk Dashboard</AsyncButton>
         </form>
         <p className="auth-switch"><Link to="/lupa-password">Lupa password?</Link></p>
         {(needsVerification || resendMsg) && (
-          <button className="btn btn-outline btn-block" style={{ marginTop: 12 }} onClick={resend} disabled={resending || !username.trim()}>
-            <Send size={16} /> {resending ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
-          </button>
+          <AsyncButton type="button" className="btn-outline btn-block" style={{ marginTop: 12 }} onClick={resend} busy={resending} disabled={!username.trim()} loadingLabel="Mengirim…" icon={<Send size={16} />}>Kirim Ulang Email Verifikasi</AsyncButton>
         )}
         <p className="demo-note">
           Data akun disimpan di server (ter-hash), bukan di browser. Lupa password? Gunakan tautan di atas — tautan reset dikirim ke email terdaftar.

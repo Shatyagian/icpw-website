@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { KeyRound, Send, AlertCircle, CheckCircle2, User, Mail, ArrowLeft } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
+import AsyncButton from '../../components/AsyncButton.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function ForgotPassword() {
@@ -15,14 +16,16 @@ export default function ForgotPassword() {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
     setBusy(true); setErrorLocal(''); setError('')
     try {
       await forgotPassword(identifier)
       setDone(true)
     } catch (err) {
       setErrorLocal(err.message || 'Gagal mengirim email reset.')
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   return (
@@ -50,7 +53,7 @@ export default function ForgotPassword() {
               <label>Username atau Email
                 <span className="input-icon"><Mail size={17} /><input value={identifier} onChange={(e) => { setIdentifier(e.target.value); setErrorLocal(''); setError('') }} placeholder="mis. budi_redaksi / nama@email.com" required autoFocus /></span>
               </label>
-              <button className="btn btn-red btn-block" type="submit" disabled={busy}><Send size={18} /> {busy ? 'Mengirim…' : 'Kirim Tautan Reset'}</button>
+              <AsyncButton type="submit" className="btn-red btn-block" busy={busy} loadingLabel="Mengirim…" icon={<Send size={18} />}>Kirim Tautan Reset</AsyncButton>
             </form>
             <p className="auth-switch"><Link to="/login"><ArrowLeft size={14} /> Kembali ke halaman login</Link></p>
             <p className="demo-note">Untuk keamanan, sistem tidak menampilkan apakah sebuah akun terdaftar atau tidak. Email reset hanya dikirim ke alamat yang sudah terverifikasi.</p>

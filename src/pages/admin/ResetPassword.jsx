@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { KeyRound, Lock, Eye, EyeOff, Loader2, CheckCircle2, AlertCircle, ShieldAlert, Send } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
+import AsyncButton from '../../components/AsyncButton.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function ResetPassword() {
@@ -33,6 +34,7 @@ export default function ResetPassword() {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (busy) return
     setError('')
     if (pw.newPassword.length < 8) { setMessage('Password baru minimal 8 karakter.'); return }
     if (pw.newPassword !== pw.confirm) { setMessage('Konfirmasi password tidak cocok.'); return }
@@ -43,8 +45,9 @@ export default function ResetPassword() {
       setMessage(d?.message || 'Password berhasil diubah.')
     } catch (err) {
       setMessage(err.message || 'Gagal mengubah password.')
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   const goLogin = (msg) => navigate('/login', { state: { message: msg } })
@@ -87,7 +90,7 @@ export default function ResetPassword() {
               <label>Konfirmasi password baru
                 <input type={show ? 'text' : 'password'} value={pw.confirm} onChange={(e) => { setPw({ ...pw, confirm: e.target.value }); setMessage('') }} autoComplete="new-password" placeholder="Ulangi password baru" required />
               </label>
-              <button className="btn btn-red btn-block" type="submit" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan Password Baru'}</button>
+              <AsyncButton type="submit" className="btn-red btn-block" busy={busy} loadingLabel="Menyimpan…" icon={<KeyRound size={18} />}>Simpan Password Baru</AsyncButton>
             </form>
             <p className="demo-note">Setelah disimpan, semua sesi login Anda dicabut dan Anda perlu login ulang di semua perangkat.</p>
           </>

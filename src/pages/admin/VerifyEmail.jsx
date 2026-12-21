@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MailCheck, MailX, Loader2, LogIn, ShieldCheck, Send } from 'lucide-react'
 import Logo from '../../components/Logo.jsx'
+import AsyncButton from '../../components/AsyncButton.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 
 export default function VerifyEmail() {
@@ -43,7 +44,7 @@ export default function VerifyEmail() {
   })
 
   const resend = async () => {
-    if (!username) return
+    if (!username || busy) return
     setBusy(true); setError('')
     try {
       const d = await resendVerification(username)
@@ -93,9 +94,7 @@ export default function VerifyEmail() {
             <p>{message}</p>
             {username && (
               <div className="verify-actions">
-                <button className="btn btn-red btn-block" onClick={resend} disabled={busy}>
-                  <Send size={16} /> {busy ? 'Mengirim…' : 'Kirim Ulang Email Verifikasi'}
-                </button>
+                <AsyncButton type="button" className="btn-red btn-block" onClick={resend} busy={busy} loadingLabel="Mengirim…" icon={<Send size={16} />}>Kirim Ulang Email Verifikasi</AsyncButton>
               </div>
             )}
             <p className="demo-note">Username Anda: <strong>{username || '-'}</strong>. Tautan baru berlaku 48 jam ke depan.</p>
